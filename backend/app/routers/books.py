@@ -3,7 +3,8 @@ from decimal import Decimal
 
 from app.database import get_connection
 from app.schemas.book import BookCreate, BookResponse
-from app.schemas.copy import PhysicalCopyResponse, NearbyPhysicalCopyResponse
+from app.schemas.copy import NearbyPhysicalCopyResponse
+from app.security import CurrentUser
 from app.utils.distance import calculate_distance_km
 
 
@@ -18,7 +19,7 @@ router = APIRouter(
     status_code=status.HTTP_201_CREATED,
     response_model=BookResponse
 )
-def create_book(book: BookCreate):
+def create_book(book: BookCreate, _current_user: CurrentUser):
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -67,18 +68,17 @@ def create_book(book: BookCreate):
 
             created_book = cursor.fetchone()
 
-    return {
-        "book_id": created_book[0],
-        "isbn": created_book[1],
-        "title": created_book[2],
-        "edition": created_book[3],
-        "author": created_book[4],
-        "page_length": created_book[5],
-        "publication_year": created_book[6],
-    }
+            response = BookResponse(
+                book_id=created_book[0],
+                isbn=created_book[1],
+                title=created_book[2],
+                edition=created_book[3],
+                author=created_book[4],
+                page_length=created_book[5],
+                publication_year=created_book[6],
+            )
 
-from fastapi import Query
-
+    return response
 
 @router.get("", response_model=list[BookResponse])
 def get_books(
@@ -155,7 +155,7 @@ def get_books(
 )
 def get_available_copies(
     book_id: int,
-    borrower_user_id: int = Query(gt=0),
+    current_user: CurrentUser,
     max_distance_km: float | None = Query(default=None, gt=0),
     max_fee: Decimal | None = Query(default=None, ge=0),
     ):
@@ -169,7 +169,7 @@ def get_available_copies(
                 FROM users
                 WHERE user_id = %s
                 """,
-                (borrower_user_id,)
+                (current_user.user_id,)
             )
 
             borrower = cursor.fetchone()
@@ -234,6 +234,15 @@ def get_available_copies(
             "lending_days": row[6],
             "distance_km": round(distance, 2),
         })
+
+    if max_distance_km is not None:
+        copies = [
+            copy for copy in copies
+            if copy["distance_km"] <= max_distance_km
+        ]
+
+    if max_fee is not None:
+        copies = [copy for copy in copies if copy["fee"] <= max_fee]
 
     copies.sort(key=lambda copy: copy["distance_km"])
 

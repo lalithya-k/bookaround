@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from enum import Enum 
 from decimal import Decimal
 
@@ -10,7 +10,8 @@ class BookCondition(str, Enum):
     LIKE_NEW = "LIKE_NEW"
 
 class PhysicalCopyCreate(BaseModel):
-    owner_user_id: int
+    model_config = ConfigDict(extra="forbid")
+
     book_id: int 
     fee: Decimal = Field(ge=0)
     condition: BookCondition

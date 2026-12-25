@@ -1,12 +1,13 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class BorrowRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     copy_id: int
-    borrower_user_id: int
 
 
 class BorrowResponse(BaseModel):
