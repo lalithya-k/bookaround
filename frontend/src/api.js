@@ -11,14 +11,15 @@ function errorMessage(payload, fallback) {
 export async function api(path, { token, body, ...options } = {}) {
   const headers = new Headers(options.headers || {});
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isFormData) headers.set("Content-Type", "application/json");
 
   let response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...options,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new Error("Unable to reach bookaround. Check that the API is running.");

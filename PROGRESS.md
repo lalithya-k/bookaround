@@ -4,12 +4,12 @@
 
 ## 1. Current status
 
-- Last updated: 2026-12-25 (Day 1 Phase 3 complete)
-- Current milestone: Day 1 — Phase 3 P2P frontend integration
-- Overall status: Phase 3 verified; the complete authenticated free borrowing journey works through the responsive UI, with paid handover deliberately blocked pending payment integration
+- Last updated: 2026-12-25 (voice catalog search complete)
+- Current milestone: Sarvam speech-to-text voice search
+- Overall status: English, Hindi and Telugu voice search is integrated and contract-tested; a live Sarvam transcription awaits local API-key configuration
 - Current branch: `feature/p2p-borrowing` (local only; not merged or pushed)
 - Existing data: Preserved; all six pre-migration table row counts were unchanged
-- Next task: Obtain a payment-provider decision before implementing the paid path; otherwise proceed to the approved Day 2 discovery scope.
+- Next task: Add `SARVAM_API_KEY` locally and run one live transcription, then proceed only with the next approved discovery slice.
 
 ### Status legend
 
@@ -31,10 +31,10 @@
 | Schema management | Four ordered SQL migrations plus `python -m app.migrations`; lifecycle state, date, reservation and transition guards replay successfully and are idempotent. | DONE |
 | Frontend | React 19.2.8 + Vite 8.3.4. Responsive authenticated SPA covers catalog/search, nearby copies, listing/management, lifecycle dashboards and history. | DONE |
 | Authentication | Email/password registration, Argon2 hashes, JWT login/current-user endpoint and bearer dependencies. Copy/borrow identity is derived from the token. | DONE |
-| Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; eight migration/auth/P2P API tests pass. | DONE |
+| Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; 13 migration/auth/P2P/voice tests pass. | DONE |
 | Documentation | Product/plan/progress docs exist; frontend README is untouched Vite template. No root/backend setup documentation. | TODO |
 | Git | Git repository on `main` with local `feature/p2p-borrowing`; `main` is on origin and feature work remains local. | DONE |
-| AI / payments / deployment | No Sarvam integration, payment provider integration, or deployment configuration. | TODO |
+| AI / payments / deployment | Reusable Sarvam REST service and voice-search integration exist; live-key verification, payments and deployment remain. | IMP |
 
 ### Database details
 
@@ -95,6 +95,7 @@
 |---|---|---|
 | Catalog metadata and book details | IMP | Minimal metadata/read APIs exist; no descriptions, genres, covers, reviews, or catalog source. |
 | Keyword search | IMP | Title/author `ILIKE` search works; this is not semantic search. |
+| Voice-based catalog search | IMP | Browser recording and Sarvam `saaras:v4` transcription support English, Hindi and Telugu; exact REST contract is tested, but a live provider response awaits local API-key configuration. |
 | Reading shelves | IMP | `user_book` table exists with three statuses and ratings, but no API/UI. |
 | Preferences, personalized feed, semantic search, AI recommendations/assistant | TODO | No implementation or Sarvam dependency. |
 
@@ -180,17 +181,23 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 | 2026-12-25 | Isolated production UI journey with two authenticated users | Pass | Registration, listing, discovery, request, cancellation, re-request, acceptance, handover, return initiation, receipt, history and availability restoration passed in headless Edge. |
 | 2026-12-25 | `python -m pytest -q -W error` after Phase 3 | Pass | 8 tests passed in 18.87s against a uniquely created and dropped PostgreSQL test database. |
 | 2026-12-25 | Test-artifact cleanup | Pass | Stale Vite processes were stopped; no prefixed temporary databases remained before or after verification. The existing application database and live API were not modified. |
+| 2026-12-25 | Official Sarvam speech-to-text documentation review | Pass | Confirmed REST `POST /speech-to-text`, `api-subscription-key`, explicit `saaras:v4`, multipart audio, 30-second limit and `en-IN`/`hi-IN`/`te-IN` codes. |
+| 2026-12-25 | `python -m pytest -q -W error` after voice search | Pass | 13 tests passed in 22.35s; tests cover auth, validation, empty/provider failures and the exact Sarvam multipart/header/model contract. |
+| 2026-12-25 | Frontend lint/build after voice search | Pass | Oxlint completed cleanly; Vite built the production bundle with 20 modules. |
+| 2026-12-25 | Isolated production UI journey after voice search | Pass | Simulated microphone record/stop populated the search field and triggered the real catalog search; the complete prior P2P journey also remained green. |
+| 2026-12-25 | `pip check` and voice OpenAPI inspection | Pass | No broken requirements; `/voice/transcribe` exposes authenticated multipart input. |
+| 2026-12-25 | Live Sarvam transcription | Pending key | No secret was supplied or stored during implementation; do not claim a live provider response until `SARVAM_API_KEY` is configured locally. |
 
 Phase 3 verification used only uniquely prefixed disposable databases. The existing application database contents were preserved.
 
 ## 9. Session handoff
 
-- **Last completed task:** Day 1 Phase 3 — authenticated, responsive frontend for the complete free P2P borrowing and lending journey.
-- **Key files changed:** Shared frontend API/UI primitives, authenticated application shell and screens, responsive design system, browser smoke harness, API environment example, CORS configuration and this progress record.
-- **Database changes:** None. Browser verification created, migrated and dropped a uniquely prefixed test database; existing contents were untouched.
-- **Verified working:** Registration/login/session restoration, catalog search, nearby filters, listing and owner inventory, date-based requests, cancellation, role-specific dashboards/actions, free handover, return initiation/receipt, terminal history and availability restoration.
-- **Known limitations:** No payment provider or server verification endpoint; paid loans intentionally stop at `ACCEPTED/PENDING`. Existing legacy users still need account claim/reset. Discover and Community are explicitly marked as upcoming rather than presenting fake functionality.
-- **Next recommended action:** Stop after Phase 3; obtain the payment-provider/policy decision or approval to begin Day 2. Do not push or merge without approval.
+- **Last completed task:** Sarvam-powered voice catalog search for English, Hindi and Telugu.
+- **Key files changed:** Reusable Sarvam service, authenticated multipart voice router/schema, focused voice tests, microphone/search UI, multipart API-client support, environment example and this progress record.
+- **Database changes:** None. Audio is held in memory for one request and is not persisted.
+- **Verified working:** 30-second record/stop UI, language selection, permission/loading/error/empty states, format and 5 MB validation, authenticated upload, documented `saaras:v4` request construction, transcription-to-search flow and unchanged text search.
+- **Known limitations:** Live Sarvam transcription is pending local API-key configuration. The REST endpoint enforces Sarvam's 30-second limit through the recorder; malicious longer uploads within 5 MB are ultimately rejected by Sarvam. No payment or other discovery feature was added.
+- **Next recommended action:** Configure the key in the ignored backend environment file and run one live English/Hindi/Telugu smoke transcription. Do not push or merge without approval.
 
 ## 10. Milestone history
 
@@ -201,3 +208,4 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 | 2026-12-25 | Day 1 Phase 1 | Reproducible migrations, JWT authentication, authorized lifecycle fixes and isolated API tests completed | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Day 1 Phase 2 | Copy management, complete free lifecycle, concurrency/database guards and dashboard APIs verified | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Day 1 Phase 3 | Responsive authenticated P2P frontend and automated two-user production UI journey verified | Local milestone commit on `feature/p2p-borrowing` |
+| 2026-12-25 | Sarvam voice search | English/Hindi/Telugu recording, backend transcription proxy and catalog search integration contract-tested | Local milestone commit on `feature/p2p-borrowing` |

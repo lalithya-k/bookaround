@@ -9,6 +9,7 @@ const ICONS = {
   arrow: "m9 18 6-6-6-6",
   pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0m-8 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   clock: "M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
+  mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3m-7 9a7 7 0 0 0 14 0m-7 7v4m-4 0h8",
 };
 
 export function Icon({ name, size = 20 }) {

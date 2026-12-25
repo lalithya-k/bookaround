@@ -149,6 +149,44 @@ async function requestBook(devtools) {
   await waitFor(devtools, `document.body.textContent.includes('Track it in My Library')`, "request success");
 }
 
+async function verifyVoiceSearch(devtools) {
+  const installed = await devtools.evaluate(`(() => {
+    if (!document.querySelector('button[aria-label="Start voice search"]')) return false;
+    const originalFetch = window.fetch.bind(window);
+    window.__bookaroundOriginalFetch = originalFetch;
+    window.fetch = (input, options) => String(input).includes('/voice/transcribe')
+      ? Promise.resolve(new Response(JSON.stringify({ transcript: ${quoted(title)}, language_code: 'en-IN' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }))
+      : originalFetch(input, options);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    });
+    window.MediaRecorder = class MockMediaRecorder {
+      static isTypeSupported(type) { return type.startsWith('audio/webm'); }
+      constructor() { this.mimeType = 'audio/webm;codecs=opus'; this.state = 'inactive'; }
+      start() {
+        this.state = 'recording';
+        setTimeout(() => this.ondataavailable?.({ data: new Blob(['voice'], { type: this.mimeType }) }), 0);
+      }
+      stop() {
+        this.state = 'inactive';
+        setTimeout(() => this.onstop?.(), 0);
+      }
+    };
+    return true;
+  })()`);
+  if (!installed) throw new Error("Voice-search control not found");
+  await clickText(devtools, "Voice");
+  await waitFor(devtools, `!!document.querySelector('button[aria-label="Stop voice recording"]')`, "voice recording start");
+  await clickText(devtools, "Stop");
+  await waitFor(devtools, `document.querySelector('.search-box input')?.value === ${quoted(title)}`, "voice transcript in search field");
+  await waitFor(devtools, `[...document.querySelectorAll('.catalog-card h3')].some(x => x.textContent === ${quoted(title)})`, "voice-triggered catalog search");
+  await devtools.evaluate(`window.fetch = window.__bookaroundOriginalFetch`);
+}
+
 async function libraryAction(devtools, tab, action, expectedStatus) {
   await route(devtools, "/library");
   await waitFor(devtools, `document.body.textContent.includes('My Library')`, "library page");
@@ -180,6 +218,7 @@ async function main() {
     await logout(devtools);
 
     await register(devtools, { name: "UI Borrower", username: `ui_borrower_${suffix}`, email: borrowerEmail });
+    await verifyVoiceSearch(devtools);
     await openBook(devtools);
     await requestBook(devtools);
     await libraryAction(devtools, "Borrowing", "Cancel request", null);
@@ -209,7 +248,7 @@ async function main() {
 
     console.log(JSON.stringify({
       result: "pass",
-      journey: ["register", "list", "request", "cancel", "request-again", "accept", "handover", "return-request", "receipt", "history", "availability-restored"],
+      journey: ["register", "list", "voice-search", "request", "cancel", "request-again", "accept", "handover", "return-request", "receipt", "history", "availability-restored"],
       title,
     }));
   } finally {

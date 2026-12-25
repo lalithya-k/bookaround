@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, users, books, borrowing, copies, dashboard
+from app.routers import auth, users, books, borrowing, copies, dashboard, voice
 
 from app.database import get_connection
 
@@ -20,6 +20,7 @@ app.include_router(books.router)
 app.include_router(copies.router)
 app.include_router(borrowing.router)
 app.include_router(dashboard.router)
+app.include_router(voice.router)
 
 @app.get("/health")
 def health_check():

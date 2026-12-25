@@ -1,5 +1,5 @@
 /* oxlint-disable react/set-state-in-effect -- effects intentionally initiate remote resource loading */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import heroArt from "./assets/hero.png";
 import {
@@ -168,6 +168,131 @@ function AppShell({ path, user, onLogout, children }) {
   );
 }
 
+const VOICE_LANGUAGES = [
+  ["en-IN", "English"], ["hi-IN", "हिन्दी"], ["te-IN", "తెలుగు"],
+];
+const MAX_RECORDING_MS = 30_000;
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+
+function VoiceSearch({ token, onTranscript }) {
+  const [language, setLanguage] = useState("en-IN");
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const recorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const chunksRef = useRef([]);
+  const timerRef = useRef(null);
+
+  const releaseMicrophone = () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+
+  const uploadRecording = async (blob, mimeType) => {
+    if (!blob.size) {
+      setMessage({ type: "error", text: "No audio was captured. Please try again." });
+      return;
+    }
+    if (blob.size > MAX_AUDIO_BYTES) {
+      setMessage({ type: "error", text: "The recording is too large. Keep it under 30 seconds." });
+      return;
+    }
+
+    setTranscribing(true);
+    setMessage({ type: "", text: "" });
+    try {
+      const extension = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "m4a" : "webm";
+      const form = new FormData();
+      form.append("file", blob, `voice-search.${extension}`);
+      form.append("language_code", language);
+      const result = await api("/voice/transcribe", { method: "POST", token, body: form });
+      const transcript = result.transcript?.trim();
+      if (!transcript) throw new Error("No speech was detected. Please try again.");
+      await onTranscript(transcript);
+      setMessage({ type: "success", text: `Searching for “${transcript}”` });
+    } catch (caught) {
+      setMessage({ type: "error", text: caught.message });
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const stopRecording = () => {
+    const recorder = recorderRef.current;
+    if (recorder?.state === "recording") recorder.stop();
+  };
+
+  const startRecording = async () => {
+    setMessage({ type: "", text: "" });
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setMessage({ type: "error", text: "Voice search is not supported in this browser." });
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const preferredType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, preferredType ? { mimeType: preferredType } : undefined);
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      recorder.ondataavailable = ({ data }) => { if (data.size) chunksRef.current.push(data); };
+      recorder.onerror = () => setMessage({ type: "error", text: "Recording failed. Please try again." });
+      recorder.onstop = () => {
+        const mimeType = recorder.mimeType || preferredType || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        chunksRef.current = [];
+        recorderRef.current = null;
+        setRecording(false);
+        releaseMicrophone();
+        uploadRecording(blob, mimeType);
+      };
+      recorder.start(250);
+      setRecording(true);
+      timerRef.current = window.setTimeout(stopRecording, MAX_RECORDING_MS);
+    } catch (caught) {
+      releaseMicrophone();
+      const denied = caught?.name === "NotAllowedError" || caught?.name === "SecurityError";
+      setMessage({
+        type: "error",
+        text: denied ? "Microphone permission was denied. Allow access and try again." : "Unable to start the microphone.",
+      });
+    }
+  };
+
+  useEffect(() => () => {
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.onstop = null;
+      if (recorder.state === "recording") recorder.stop();
+    }
+    releaseMicrophone();
+  }, []);
+
+  return <div className="voice-search">
+    <select aria-label="Voice search language" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={recording || transcribing}>
+      {VOICE_LANGUAGES.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
+    </select>
+    <button
+      type="button"
+      className={`mic-button ${recording ? "is-recording" : ""}`}
+      onClick={recording ? stopRecording : startRecording}
+      disabled={transcribing}
+      aria-label={recording ? "Stop voice recording" : "Start voice search"}
+      title={recording ? "Stop recording" : "Search by voice"}
+    >
+      {transcribing ? <span className="spinner spinner--small" /> : <Icon name="mic" size={18} />}
+      <span>{transcribing ? "Transcribing" : recording ? "Stop" : "Voice"}</span>
+    </button>
+    {recording && <span className="recording-status" role="status">Listening… up to 30 seconds</span>}
+    {message.text && <span className={`voice-message voice-message--${message.type}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</span>}
+  </div>;
+}
+
 function HomePage({ token }) {
   const [books, setBooks] = useState([]);
   const [search, setSearch] = useState("");
@@ -190,7 +315,10 @@ function HomePage({ token }) {
     </section>
     <section className="content-section">
       <div className="section-heading"><div><span className="eyebrow">The community shelf</span><h2>Explore all books</h2></div>
-        <form className="search-box" onSubmit={(event) => { event.preventDefault(); loadBooks(search.trim()); }}><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title or author" /><button>Search</button></form>
+        <div className="catalog-search">
+          <form className="search-box" onSubmit={(event) => { event.preventDefault(); loadBooks(search.trim()); }}><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title or author" /><button>Search</button></form>
+          <VoiceSearch token={token} onTranscript={async (transcript) => { setSearch(transcript); await loadBooks(transcript); }} />
+        </div>
       </div>
       <Alert>{error}</Alert>
       {loading ? <Spinner label="Opening the shelves…" /> : books.length === 0 ? <EmptyState title="No books found" text="Try another title or author." /> :
