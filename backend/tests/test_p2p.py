@@ -62,6 +62,8 @@ def test_authenticated_copy_and_borrow_lifecycle(client):
             "book_id": book["book_id"],
             "fee": "0.00",
             "condition": "VERY_GOOD",
+            "pickup_locality": "City Library",
+            "pickup_details": "Meet at the public information desk",
         },
     )
     assert forged_copy.status_code == 422
@@ -74,6 +76,8 @@ def test_authenticated_copy_and_borrow_lifecycle(client):
             "fee": "0.00",
             "condition": "VERY_GOOD",
             "lending_days": 7,
+            "pickup_locality": "City Library",
+            "pickup_details": "Meet at the public information desk",
         },
     )
     assert copy_response.status_code == 201
@@ -145,8 +149,13 @@ def test_authenticated_copy_and_borrow_lifecycle(client):
     assert incoming.json()[0]["borrower"]["user_id"] == borrower["user_id"]
     assert "email" not in incoming.json()[0]["borrower"]
 
+    handover_pin = client.get(
+        f"/borrows/{loan['loan_id']}/coordination", headers=borrower_headers
+    ).json()["handover_pin"]
     active = client.post(
-        f"/borrows/{loan['loan_id']}/handover", headers=owner_headers
+        f"/borrows/{loan['loan_id']}/handover",
+        headers=owner_headers,
+        json={"pin": handover_pin},
     )
     assert active.status_code == 200
     assert active.json()["status"] == "ACTIVE"
@@ -203,7 +212,11 @@ def test_owner_can_reject_without_response_validation_failure(client):
     copy = client.post(
         "/copies",
         headers=owner_headers,
-        json={"book_id": book["book_id"], "fee": 0, "condition": "GOOD"},
+        json={
+            "book_id": book["book_id"], "fee": 0, "condition": "GOOD",
+            "pickup_locality": "Town Hall",
+            "pickup_details": "Meet beside the public reception counter",
+        },
     ).json()
     loan = client.post(
         "/borrows",

@@ -62,6 +62,8 @@ def clean_test_data(isolated_test_database):
             cursor.execute(
                 """
                 TRUNCATE TABLE
+                    borrow_message,
+                    borrow_conversation,
                     razorpay_webhook_event,
                     lender_earning,
                     payment_transaction,

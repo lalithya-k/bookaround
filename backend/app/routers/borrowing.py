@@ -4,12 +4,17 @@ from fastapi import APIRouter, HTTPException, status
 from psycopg.errors import UniqueViolation
 
 from app.database import get_connection
-from app.schemas.borrow import BorrowRequestCreate, BorrowResponse
+from app.schemas.borrow import BorrowRequestCreate, BorrowResponse, HandoverPinVerification
 from app.security import CurrentUser
 from app.services.razorpay import (
     RazorpayAPIError,
     RazorpayConfigurationError,
     RazorpayService,
+)
+from app.services.coordination import (
+    MAX_HANDOVER_PIN_ATTEMPTS,
+    handover_pin_matches,
+    new_handover_pin_nonce,
 )
 
 
@@ -182,13 +187,23 @@ def accept_borrow(loan_id: int, current_user: CurrentUser):
                     )
 
                 accepted_status = "READY_FOR_HANDOVER" if borrow[4] == 0 else "ACCEPTED"
+                pin_nonce = (
+                    new_handover_pin_nonce()
+                    if accepted_status == "READY_FOR_HANDOVER"
+                    else None
+                )
                 cursor.execute(
                     "UPDATE physical_copy SET status = 'RESERVED', available = FALSE WHERE copy_id = %s",
                     (copy[0],),
                 )
                 cursor.execute(
-                    f"UPDATE borrow_transaction SET status = %s WHERE loan_id = %s RETURNING {BORROW_COLUMNS}",
-                    (accepted_status, loan_id),
+                    f"""
+                    UPDATE borrow_transaction
+                    SET status = %s, handover_pin_nonce = %s,
+                        handover_pin_attempts = 0, handover_pin_used_at = NULL
+                    WHERE loan_id = %s RETURNING {BORROW_COLUMNS}
+                    """,
+                    (accepted_status, pin_nonce, loan_id),
                 )
                 response = borrow_response(cursor.fetchone())
                 cursor.execute(
@@ -254,7 +269,13 @@ def cancel_borrow(loan_id: int, current_user: CurrentUser):
 
 @router.post("/{loan_id}/handover", response_model=BorrowResponse)
 @router.post("/{loan_id}/activate", response_model=BorrowResponse, include_in_schema=False)
-def confirm_handover(loan_id: int, current_user: CurrentUser):
+def confirm_handover(
+    loan_id: int,
+    verification: HandoverPinVerification,
+    current_user: CurrentUser,
+):
+    failure = None
+    response = None
     with get_connection() as conn:
         with conn.cursor() as cursor:
             copy, borrow = lock_copy_then_loan(cursor, loan_id)
@@ -269,18 +290,55 @@ def confirm_handover(loan_id: int, current_user: CurrentUser):
             if not (borrow[6] <= date.today() <= borrow[7]):
                 raise HTTPException(status_code=409, detail="Handover must occur during the agreed borrowing period")
             cursor.execute(
-                "UPDATE physical_copy SET status = 'BORROWED', available = FALSE WHERE copy_id = %s",
-                (copy[0],),
-            )
-            cursor.execute(
-                f"""
-                UPDATE borrow_transaction SET status = 'ACTIVE', start_date = CURRENT_DATE,
-                    due_date = requested_end_date
-                WHERE loan_id = %s RETURNING {BORROW_COLUMNS}
+                """
+                SELECT handover_pin_nonce, handover_pin_attempts, handover_pin_used_at
+                FROM borrow_transaction WHERE loan_id = %s
                 """,
                 (loan_id,),
             )
-            response = borrow_response(cursor.fetchone())
+            nonce, attempts, used_at = cursor.fetchone()
+            if not nonce:
+                raise HTTPException(status_code=409, detail="Handover PIN is not available")
+            if used_at is not None:
+                raise HTTPException(status_code=409, detail="Handover PIN was already used")
+            if attempts >= MAX_HANDOVER_PIN_ATTEMPTS:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Handover PIN is locked after too many failed attempts",
+                )
+            if not handover_pin_matches(loan_id, nonce, verification.pin):
+                attempts += 1
+                cursor.execute(
+                    """
+                    UPDATE borrow_transaction SET handover_pin_attempts = %s
+                    WHERE loan_id = %s
+                    """,
+                    (attempts, loan_id),
+                )
+                failure = HTTPException(
+                    status_code=429 if attempts >= MAX_HANDOVER_PIN_ATTEMPTS else 400,
+                    detail=(
+                        "Handover PIN is locked after too many failed attempts"
+                        if attempts >= MAX_HANDOVER_PIN_ATTEMPTS
+                        else f"Incorrect handover PIN; {MAX_HANDOVER_PIN_ATTEMPTS - attempts} attempts remain"
+                    ),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE physical_copy SET status = 'BORROWED', available = FALSE WHERE copy_id = %s",
+                    (copy[0],),
+                )
+                cursor.execute(
+                    f"""
+                    UPDATE borrow_transaction SET status = 'ACTIVE', start_date = CURRENT_DATE,
+                        due_date = requested_end_date, handover_pin_used_at = CURRENT_TIMESTAMP
+                    WHERE loan_id = %s RETURNING {BORROW_COLUMNS}
+                    """,
+                    (loan_id,),
+                )
+                response = borrow_response(cursor.fetchone())
+    if failure:
+        raise failure
     return response
 
 

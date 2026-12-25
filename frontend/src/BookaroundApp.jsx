@@ -393,7 +393,7 @@ function BookDetailsPage({ token, bookId }) {
     {book && <div className="book-detail-head"><BookCover title={book.title} /><div><span className="eyebrow">Book details</span><h1>{book.title}</h1><p className="book-detail-head__author">by {book.author || "Unknown author"}</p><div className="meta-row">{book.isbn && <span>ISBN {book.isbn}</span>}{book.edition && <span>{book.edition}</span>}{book.page_length && <span>{book.page_length} pages</span>}</div></div></div>}
     <div className="section-heading copies-heading"><div><span className="eyebrow">Near you</span><h2>Available copies</h2></div><div className="compact-filters"><label>Within<select value={filters.distance} onChange={(event) => setFilters((f) => ({ ...f, distance: event.target.value }))}><option value="">Any distance</option><option value="2">2 km</option><option value="5">5 km</option><option value="10">10 km</option></select></label><label>Fee<select value={filters.fee} onChange={(event) => setFilters((f) => ({ ...f, fee: event.target.value }))}><option value="">Any fee</option><option value="0">Free only</option><option value="50">Up to ₹50</option><option value="100">Up to ₹100</option></select></label></div></div>
     {!loading && copies.length === 0 ? <EmptyState icon="pin" title="No available copies nearby" text="Try widening your filters or check back later." /> : <div className="copy-list">{copies.map((copy) => <article className="copy-card" key={copy.copy_id}>
-      <div className="copy-card__icon"><Icon name="book" size={24} /></div><div className="copy-card__main"><StatusPill status={copy.status} /><h3>{copy.condition.replaceAll("_", " ").toLowerCase()}</h3><p><span><Icon name="pin" size={16} /> {copy.distance_km} km away</span><span><Icon name="clock" size={16} /> Up to {copy.lending_days} days</span></p></div><strong className="copy-card__fee">{formatFee(copy.fee)}</strong><Button onClick={() => setRequest({ copyId: copy.copy_id, start: today(), end: futureDate(Math.min(7, copy.lending_days)) })}>Request</Button>
+      <div className="copy-card__icon"><Icon name="book" size={24} /></div><div className="copy-card__main"><StatusPill status={copy.status} /><h3>{copy.condition.replaceAll("_", " ").toLowerCase()}</h3><p><span><Icon name="pin" size={16} /> {copy.pickup_locality || "Public meetup"} · {copy.distance_km} km</span><span><Icon name="clock" size={16} /> Up to {copy.lending_days} days</span></p></div><strong className="copy-card__fee">{formatFee(copy.fee)}</strong><Button onClick={() => setRequest({ copyId: copy.copy_id, start: today(), end: futureDate(Math.min(7, copy.lending_days)) })}>Request</Button>
     </article>)}</div>}
     {request.copyId && <div className="modal-backdrop" onMouseDown={() => !busy && setRequest((current) => ({ ...current, copyId: null }))}><form className="modal" onSubmit={sendRequest} onMouseDown={(event) => event.stopPropagation()}><span className="eyebrow">Borrow request</span><h2>Choose your reading dates</h2><p>The owner will confirm these exact dates before handover.</p><div className="field-row"><label>Start date<input required type="date" min={today()} value={request.start} onChange={(event) => setRequest((r) => ({ ...r, start: event.target.value }))} /></label><label>End date<input required type="date" min={futureDate(1)} value={request.end} onChange={(event) => setRequest((r) => ({ ...r, end: event.target.value }))} /></label></div><div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setRequest((r) => ({ ...r, copyId: null }))}>Cancel</Button><Button disabled={busy}>{busy ? "Sending…" : "Send request"}</Button></div></form></div>}
   </section>;
@@ -402,7 +402,7 @@ function BookDetailsPage({ token, bookId }) {
 function LendPage({ token }) {
   const [books, setBooks] = useState([]);
   const [mode, setMode] = useState("existing");
-  const [form, setForm] = useState({ bookId: "", isbn: "", title: "", author: "", condition: "GOOD", fee: "0", lendingDays: "14" });
+  const [form, setForm] = useState({ bookId: "", isbn: "", title: "", author: "", condition: "GOOD", fee: "0", lendingDays: "14", pickupLocality: "", pickupDetails: "" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   useEffect(() => { api("/books").then(setBooks).catch((error) => setMessage({ type: "error", text: error.message })); }, []);
@@ -415,7 +415,7 @@ function LendPage({ token }) {
         const book = await api("/books", { method: "POST", token, body: { isbn: form.isbn || null, title: form.title.trim(), author: form.author.trim() || null } });
         bookId = book.book_id;
       }
-      await api("/copies", { method: "POST", token, body: { book_id: bookId, fee: Number(form.fee), condition: form.condition, lending_days: Number(form.lendingDays) } });
+      await api("/copies", { method: "POST", token, body: { book_id: bookId, fee: Number(form.fee), condition: form.condition, lending_days: Number(form.lendingDays), pickup_locality: form.pickupLocality.trim(), pickup_details: form.pickupDetails.trim() } });
       setMessage({ type: "success", text: "Your copy is now listed on bookaround." });
       setForm((current) => ({ ...current, bookId: "", isbn: "", title: "", author: "" }));
     } catch (caught) { setMessage({ type: "error", text: caught.message }); }
@@ -427,24 +427,79 @@ function LendPage({ token }) {
     <form className="surface-form" onSubmit={submit}>
       <div className="segmented"><button type="button" className={mode === "existing" ? "is-active" : ""} onClick={() => setMode("existing")}>Choose from catalog</button><button type="button" className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>Add a new book</button></div>
       {mode === "existing" ? <label>Book<select required value={form.bookId} onChange={change("bookId")}><option value="">Select a book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label> : <div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div>}
-      <hr /><div className="form-grid"><label>Condition<select value={form.condition} onChange={change("condition")}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><label>Rental fee (₹)<input required min="0" step="0.01" type="number" value={form.fee} onChange={change("fee")} /></label><label>Maximum lending days<input required min="1" type="number" value={form.lendingDays} onChange={change("lendingDays")} /></label></div>
+      <hr /><div className="form-grid"><label>Condition<select value={form.condition} onChange={change("condition")}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><label>Rental fee (₹)<input required min="0" step="0.01" type="number" value={form.fee} onChange={change("fee")} /></label><label>Maximum lending days<input required min="1" type="number" value={form.lendingDays} onChange={change("lendingDays")} /></label><label>Public pickup area<input required minLength="2" maxLength="120" value={form.pickupLocality} onChange={change("pickupLocality")} placeholder="Central Library, Indiranagar" /></label><label className="span-2">Exact meeting details <span>(private until acceptance)</span><textarea required minLength="5" maxLength="500" value={form.pickupDetails} onChange={change("pickupDetails")} placeholder="Meet beside the staffed information desk on the ground floor." /></label></div>
       <div className="form-note"><strong>Free loans are ready immediately after acceptance.</strong><span>Paid loans use secure Razorpay test-mode Checkout after the owner accepts.</span></div>
       <Button disabled={busy}>{busy ? "Listing…" : "List this copy"}</Button>
     </form>
   </section>;
 }
 
-function LoanCard({ loan, role, onAction, onPay, busy }) {
+function cardNextAction(loan, role) {
+  if (loan.status === "REQUESTED") return role === "lending" ? "Review the dates and accept or reject this request." : "Waiting for the lender to review your request.";
+  if (loan.status === "ACCEPTED") return role === "borrowing" ? "Complete payment to unlock handover." : "Waiting for the borrower’s verified payment.";
+  if (loan.status === "READY_FOR_HANDOVER") return role === "borrowing" ? "Coordinate pickup and show your PIN only after receiving the book." : "Coordinate pickup, then verify the borrower’s PIN.";
+  if (loan.status === "ACTIVE") return role === "borrowing" ? "Message the lender to arrange return when finished." : "The borrower has the book; use the conversation for return planning.";
+  if (loan.status === "RETURN_REQUESTED") return role === "lending" ? "Meet the borrower and confirm receipt after getting the book." : "Return the book and wait for the lender to confirm receipt.";
+  return "This transaction is complete.";
+}
+
+function CoordinationDialog({ loan, role, token, onClose, onUpdated }) {
+  const [coordination, setCoordination] = useState(null);
+  const [content, setContent] = useState("");
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState({ type: "", text: "" });
+  const load = useCallback(async () => {
+    try { setCoordination(await api(`/borrows/${loan.loan_id}/coordination`, { token })); }
+    catch (error) { setMessage({ type: "error", text: error.message }); }
+  }, [loan.loan_id, token]);
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  const send = async (event) => {
+    event.preventDefault(); if (!content.trim()) return; setBusy(true);
+    try { await api(`/borrows/${loan.loan_id}/messages`, { method: "POST", token, body: { content } }); setContent(""); await load(); }
+    catch (error) { setMessage({ type: "error", text: error.message }); }
+    finally { setBusy(false); }
+  };
+  const verifyHandover = async (event) => {
+    event.preventDefault(); setBusy(true); setMessage({ type: "", text: "" });
+    try {
+      await api(`/borrows/${loan.loan_id}/handover`, { method: "POST", token, body: { pin } });
+      await onUpdated(); onClose();
+    } catch (error) { setMessage({ type: "error", text: error.message }); }
+    finally { setBusy(false); }
+  };
+  const ownId = role === "borrowing" ? loan.borrower.user_id : loan.owner.user_id;
+  const writable = coordination && ["ACCEPTED", "READY_FOR_HANDOVER", "ACTIVE", "RETURN_REQUESTED"].includes(coordination.loan_status);
+  return <div className="modal-backdrop" onMouseDown={() => !busy && onClose()}><section className="coordination-modal" onMouseDown={(event) => event.stopPropagation()} aria-label="Exchange coordination">
+    <div className="coordination-head"><div><span className="eyebrow">Private exchange</span><h2>{loan.title}</h2></div><button className="modal-close" onClick={onClose} aria-label="Close coordination">×</button></div>
+    <Alert type={message.type}>{message.text}</Alert>
+    {!coordination ? <Spinner label="Opening private conversation…" /> : <>
+      <div className="pickup-panel"><Icon name="pin" size={22} /><div><strong>{coordination.pickup_locality || "Pickup area not specified"}</strong><p>{coordination.pickup_details || "Ask the lender for the exact public meeting point."}</p></div></div>
+      <p className="next-action"><strong>Next:</strong> {coordination.next_action}</p>
+      {role === "borrowing" && coordination.handover_pin && <div className="handover-pin"><span>Your one-time handover PIN</span><strong>{coordination.handover_pin}</strong><small>Share it only in person after you receive the book.</small></div>}
+      {role === "lending" && coordination.loan_status === "READY_FOR_HANDOVER" && <form className="pin-form" onSubmit={verifyHandover}><label>Borrower’s handover PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} placeholder="6 digits" /></label><Button disabled={busy || pin.length !== 6}>{busy ? "Verifying…" : "Verify PIN & hand over"}</Button><small>{coordination.pin_attempts_remaining} attempts remaining</small></form>}
+      <div className="message-list" aria-live="polite">{coordination.messages.length === 0 ? <p className="message-empty">No messages yet. Agree on a safe public pickup time.</p> : coordination.messages.map((item) => <article key={item.message_id} className={`message-bubble ${item.sender.user_id === ownId ? "is-own" : ""}`}><strong>{item.sender.name}</strong><p>{item.content}</p><time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }).format(new Date(item.sent_at))}</time></article>)}</div>
+      {writable && <form className="message-form" onSubmit={send}><label className="sr-only" htmlFor={`message-${loan.loan_id}`}>Message</label><input id={`message-${loan.loan_id}`} maxLength="1000" value={content} onChange={(event) => setContent(event.target.value)} placeholder="Coordinate pickup or return…" /><Button disabled={busy || !content.trim()}>{busy ? "Sending…" : "Send"}</Button></form>}
+    </>}
+  </section></div>;
+}
+
+function LoanCard({ loan, role, onAction, onPay, onCoordinate, busy }) {
   const actions = [];
   if (role === "borrowing" && loan.status === "ACCEPTED" && Number(loan.fee_charged) > 0) actions.push([loan.payment_status === "FAILED" ? "Retry payment" : "Pay securely", "pay", "primary"]);
   if (role === "borrowing" && ["REQUESTED", "ACCEPTED", "READY_FOR_HANDOVER"].includes(loan.status)) actions.push(["Cancel request", "cancel", "ghost"]);
   if (role === "borrowing" && loan.status === "ACTIVE") actions.push(["Start return", "return-request", "primary"]);
   if (role === "lending" && loan.status === "REQUESTED") actions.push(["Reject", "reject", "ghost"], ["Accept", "accept", "primary"]);
-  if (role === "lending" && loan.status === "READY_FOR_HANDOVER") actions.push(["Cancel", "cancel", "ghost"], ["Confirm handover", "handover", "primary"]);
+  if (role === "lending" && loan.status === "READY_FOR_HANDOVER") actions.push(["Cancel", "cancel", "ghost"]);
   if (role === "lending" && loan.status === "ACCEPTED") actions.push(["Cancel", "cancel", "ghost"]);
   if (role === "lending" && loan.status === "RETURN_REQUESTED") actions.push(["Confirm receipt", "return", "primary"]);
+  if (loan.has_conversation) actions.push([loan.status === "RETURNED" ? "View conversation" : "Coordinate exchange", "coordinate", "secondary"]);
   const person = role === "lending" ? loan.borrower : loan.owner;
-  return <article className="loan-card"><BookCover title={loan.title} compact /><div className="loan-card__content"><div className="loan-card__top"><StatusPill status={loan.status} /><small>#{loan.loan_id}</small></div><h3>{loan.title}</h3><p>{role === "lending" ? "Borrower" : "Owner"}: <strong>{person.name}</strong> · @{person.username}</p><div className="loan-card__dates"><span>{formatDate(loan.requested_start_date)}</span><i>→</i><span>{formatDate(loan.requested_end_date)}</span><strong>{formatFee(loan.fee_charged)}</strong></div>{loan.status === "ACCEPTED" && <p className="payment-note">{role === "borrowing" ? `Payment: ${loan.payment_status.replaceAll("_", " ").toLowerCase()}.` : "Waiting for verified payment. Handover is disabled."}</p>}<div className="loan-card__actions">{actions.map(([label, action, variant]) => <Button key={action} variant={variant} disabled={busy === loan.loan_id} onClick={() => action === "pay" ? onPay(loan) : onAction(loan.loan_id, action)}>{busy === loan.loan_id ? "Updating…" : label}</Button>)}</div></div></article>;
+  return <article className="loan-card"><BookCover title={loan.title} compact /><div className="loan-card__content"><div className="loan-card__top"><StatusPill status={loan.status} /><small>#{loan.loan_id}</small></div><h3>{loan.title}</h3><p>{role === "lending" ? "Borrower" : "Owner"}: <strong>{person.name}</strong> · @{person.username}</p>{loan.pickup_locality && <p><Icon name="pin" size={14} /> {loan.pickup_locality}</p>}<div className="loan-card__dates"><span>{formatDate(loan.requested_start_date)}</span><i>→</i><span>{formatDate(loan.requested_end_date)}</span><strong>{formatFee(loan.fee_charged)}</strong></div>{loan.status === "ACCEPTED" && <p className="payment-note">{role === "borrowing" ? `Payment: ${loan.payment_status.replaceAll("_", " ").toLowerCase()}.` : "Waiting for verified payment. Handover is disabled."}</p>}<p className="next-action-card">{cardNextAction(loan, role)}</p><div className="loan-card__actions">{actions.map(([label, action, variant]) => <Button key={action} variant={variant} disabled={busy === loan.loan_id} onClick={() => action === "pay" ? onPay(loan) : action === "coordinate" ? onCoordinate(loan, role) : onAction(loan.loan_id, action)}>{busy === loan.loan_id ? "Updating…" : label}</Button>)}</div></div></article>;
 }
 
 function MoneyRecord({ record, earning = false }) {
@@ -458,11 +513,11 @@ function OwnedCopies({ token }) {
   const [message, setMessage] = useState({ type: "", text: "" });
   const load = useCallback(async () => { setLoading(true); try { setCopies(await api("/copies/mine", { token })); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setLoading(false); } }, [token]);
   useEffect(() => { load(); }, [load]);
-  const save = async (event) => { event.preventDefault(); try { await api(`/copies/${editing.copy_id}`, { method: "PATCH", token, body: { fee: Number(editing.fee), condition: editing.condition, lending_days: Number(editing.lending_days) } }); setEditing(null); setMessage({ type: "success", text: "Copy updated." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } };
+  const save = async (event) => { event.preventDefault(); try { await api(`/copies/${editing.copy_id}`, { method: "PATCH", token, body: { fee: Number(editing.fee), condition: editing.condition, lending_days: Number(editing.lending_days), pickup_locality: editing.pickup_locality, pickup_details: editing.pickup_details } }); setEditing(null); setMessage({ type: "success", text: "Copy updated." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } };
   const unlist = async (copy) => { if (!window.confirm(`Unlist ${copy.title}?`)) return; try { await api(`/copies/${copy.copy_id}/unlist`, { method: "POST", token }); setMessage({ type: "success", text: "Copy unlisted." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } };
   if (loading) return <Spinner label="Loading your copies…" />;
-  return <><Alert type={message.type}>{message.text}</Alert>{copies.length === 0 ? <EmptyState title="Your lending shelf is empty" text="List a copy and make it available nearby." action={<Button onClick={() => go("/lend")}>List a book</Button>} /> : <div className="owned-list">{copies.map((copy) => <article key={copy.copy_id} className="owned-card"><BookCover title={copy.title} compact /><div><StatusPill status={copy.status} /><h3>{copy.title}</h3><p>{copy.author || "Unknown author"} · {copy.condition.replaceAll("_", " ").toLowerCase()}</p></div><div className="owned-card__terms"><strong>{formatFee(copy.fee)}</strong><span>{copy.lending_days} days max</span></div><div className="owned-card__actions"><Button variant="ghost" disabled={["RESERVED", "BORROWED"].includes(copy.status)} onClick={() => setEditing({ ...copy })}>Edit</Button><Button variant="danger" disabled={["RESERVED", "BORROWED", "UNLISTED"].includes(copy.status)} onClick={() => unlist(copy)}>Unlist</Button></div></article>)}</div>}
-    {editing && <div className="modal-backdrop"><form className="modal" onSubmit={save}><span className="eyebrow">Edit copy</span><h2>{editing.title}</h2><label>Condition<select value={editing.condition} onChange={(e) => setEditing((c) => ({ ...c, condition: e.target.value }))}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><div className="field-row"><label>Fee (₹)<input type="number" min="0" step="0.01" value={editing.fee} onChange={(e) => setEditing((c) => ({ ...c, fee: e.target.value }))} /></label><label>Maximum days<input type="number" min="1" value={editing.lending_days} onChange={(e) => setEditing((c) => ({ ...c, lending_days: e.target.value }))} /></label></div><div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button>Save changes</Button></div></form></div>}
+  return <><Alert type={message.type}>{message.text}</Alert>{copies.length === 0 ? <EmptyState title="Your lending shelf is empty" text="List a copy and make it available nearby." action={<Button onClick={() => go("/lend")}>List a book</Button>} /> : <div className="owned-list">{copies.map((copy) => <article key={copy.copy_id} className="owned-card"><BookCover title={copy.title} compact /><div><StatusPill status={copy.status} /><h3>{copy.title}</h3><p>{copy.author || "Unknown author"} · {copy.condition.replaceAll("_", " ").toLowerCase()}</p><p><Icon name="pin" size={14} /> {copy.pickup_locality || "Pickup not configured"}</p></div><div className="owned-card__terms"><strong>{formatFee(copy.fee)}</strong><span>{copy.lending_days} days max</span></div><div className="owned-card__actions"><Button variant="ghost" disabled={["RESERVED", "BORROWED"].includes(copy.status)} onClick={() => setEditing({ ...copy })}>Edit</Button><Button variant="danger" disabled={["RESERVED", "BORROWED", "UNLISTED"].includes(copy.status)} onClick={() => unlist(copy)}>Unlist</Button></div></article>)}</div>}
+    {editing && <div className="modal-backdrop"><form className="modal" onSubmit={save}><span className="eyebrow">Edit copy</span><h2>{editing.title}</h2><label>Condition<select value={editing.condition} onChange={(e) => setEditing((c) => ({ ...c, condition: e.target.value }))}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><div className="field-row"><label>Fee (₹)<input type="number" min="0" step="0.01" value={editing.fee} onChange={(e) => setEditing((c) => ({ ...c, fee: e.target.value }))} /></label><label>Maximum days<input type="number" min="1" value={editing.lending_days} onChange={(e) => setEditing((c) => ({ ...c, lending_days: e.target.value }))} /></label></div><label>Public pickup area<input required value={editing.pickup_locality || ""} onChange={(e) => setEditing((c) => ({ ...c, pickup_locality: e.target.value }))} /></label><label>Exact meeting details<textarea required value={editing.pickup_details || ""} onChange={(e) => setEditing((c) => ({ ...c, pickup_details: e.target.value }))} /></label><div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button>Save changes</Button></div></form></div>}
   </>;
 }
 
@@ -471,6 +526,7 @@ function LibraryPage({ token }) {
   const [data, setData] = useState({ incoming: [], outgoing: [], active: { borrowing: [], lending: [] }, history: { borrowing: [], lending: [] }, payments: [], earnings: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
+  const [coordinating, setCoordinating] = useState(null);
   const [message, setMessage] = useState({ type: "", text: "" });
   const load = useCallback(async () => {
     setLoading(true);
@@ -527,7 +583,8 @@ function LibraryPage({ token }) {
   return <section className="content-section"><PageHeader eyebrow="Your reading loop" title="My Library" description="Manage borrowing, lending and completed transactions in one place." action={<Button onClick={() => go("/lend")}><Icon name="plus" size={17} /> List a book</Button>} />
     <div className="library-tabs">{[["borrowing", "Borrowing", borrowing.length], ["lending", "Lending", lending.length], ["copies", "My copies", null], ["history", "History", history.length], ["payments", "Payments", data.payments.length], ["earnings", "Earnings", data.earnings.length]].map(([id, label, count]) => <button key={id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}{count !== null && <span>{count}</span>}</button>)}</div>
     <Alert type={message.type}>{message.text}</Alert>
-    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating your library…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} busy={busy} />)}</div>}
+    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating your library…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} onCoordinate={(selectedLoan, role) => setCoordinating({ loan: selectedLoan, role })} busy={busy} />)}</div>}
+    {coordinating && <CoordinationDialog loan={coordinating.loan} role={coordinating.role} token={token} onClose={() => setCoordinating(null)} onUpdated={load} />}
   </section>;
 }
 

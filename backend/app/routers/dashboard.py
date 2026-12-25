@@ -18,7 +18,10 @@ DETAIL_SELECT = """
         bt.requested_end_date, bt.payment_status, bt.start_date,
         bt.due_date, bt.returned_date,
         pc.status, pc.condition, pc.lending_days,
-        b.book_id, b.isbn, b.title, b.author,
+        b.book_id, b.isbn, b.title, b.author, pc.pickup_locality,
+        EXISTS (
+            SELECT 1 FROM borrow_conversation bc WHERE bc.loan_id = bt.loan_id
+        ),
         owner.user_id, owner.username, owner.name,
         borrower.user_id, borrower.username, borrower.name
     FROM borrow_transaction bt
@@ -36,9 +39,10 @@ def detail_response(row) -> BorrowDetailResponse:
         requested_end_date=row[7], payment_status=row[8], start_date=row[9],
         due_date=row[10], returned_date=row[11], copy_status=row[12],
         condition=row[13], lending_days=row[14], book_id=row[15], isbn=row[16],
-        title=row[17], author=row[18],
-        owner=PublicUserSummary(user_id=row[19], username=row[20], name=row[21]),
-        borrower=PublicUserSummary(user_id=row[22], username=row[23], name=row[24]),
+        title=row[17], author=row[18], pickup_locality=row[19],
+        has_conversation=row[20],
+        owner=PublicUserSummary(user_id=row[21], username=row[22], name=row[23]),
+        borrower=PublicUserSummary(user_id=row[24], username=row[25], name=row[26]),
     )
 
 

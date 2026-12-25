@@ -4,11 +4,11 @@
 
 ## 1. Current status
 
-- Last updated: 2026-12-25 (Razorpay test-mode provider verification)
-- Current milestone: Paid P2P borrowing with Razorpay Checkout
-- Overall status: Free borrowing remains green. A real Razorpay test-mode ₹1 Checkout, capture, server verification and paid readiness transition passed in an isolated database. The full refund is currently blocked by the Razorpay test account balance (98 paise available for a 100-paise refund); the application rolled back cancellation and preserved the reservation.
+- Last updated: 2026-12-25 (physical exchange coordination)
+- Current milestone: Private pickup/return coordination and PIN-verified handover
+- Overall status: The free P2P flow now includes privacy-safe pickup locations, accepted-loan messaging, borrower-only one-time PINs and PIN-gated activation. The full two-user browser journey and 22 backend tests pass. The prior Razorpay refund balance limitation remains unchanged.
 - Current branch: `feature/p2p-borrowing` (local only; not merged or pushed)
-- Existing data: Preserved; migration `005` left 6 users, 5 books, 7 copies and 1 loan unchanged
+- Existing data: Preserved; migration `006` left 6 users, 5 books, 7 copies, 1 loan and 0 payments unchanged
 - Next task: Ensure the Razorpay test balance can cover a full refund, then run a new isolated paid cancellation/refund verification. Configure and verify live webhook delivery after deployment.
 
 ### Status legend
@@ -28,10 +28,10 @@
 | Architecture | Small monorepo: synchronous FastAPI route functions call psycopg directly; the React/Vite single-page frontend uses a shared environment-configurable API client. No service/repository layer. | IMP |
 | Backend | Python 3.13.5; FastAPI 0.141.1, Pydantic 2.13.5, psycopg 3.3.6, Uvicorn 0.54.0. Routers: users, books, copies, borrows. | IMP |
 | Database | PostgreSQL 18.6. Six live tables: `users`, `books`, `physical_copy`, `copy_image`, `borrow_transaction`, `user_book`. Local `.env` supplies five DB settings. | IMP |
-| Schema management | Five ordered SQL migrations plus `python -m app.migrations`; lifecycle and paid-payment guards replay successfully and are idempotent. | DONE |
-| Frontend | React 19.2.8 + Vite 8.3.4. Responsive authenticated SPA covers catalog/search, nearby copies, listing/management, lifecycle dashboards and history. | DONE |
+| Schema management | Six ordered SQL migrations plus `python -m app.migrations`; lifecycle, payment and PIN-handover guards replay successfully and are idempotent. | DONE |
+| Frontend | React 19.2.8 + Vite 8.3.4. Responsive authenticated SPA covers catalog/search, nearby copies, listing/management, lifecycle dashboards, private exchange coordination and history. | DONE |
 | Authentication | Email/password registration, Argon2 hashes, JWT login/current-user endpoint and bearer dependencies. Copy/borrow identity is derived from the token. | DONE |
-| Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; 20 migration/auth/P2P/voice/payment tests pass. | DONE |
+| Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; 22 migration/auth/P2P/coordination/voice/payment tests pass. | DONE |
 | Documentation | Product/plan/progress docs exist; frontend README is untouched Vite template. No root/backend setup documentation. | TODO |
 | Git | Git repository on `main` with local `feature/p2p-borrowing`; `main` is on origin and feature work remains local. | DONE |
 | AI / payments / deployment | Reusable Sarvam and Razorpay REST services exist. Razorpay order, Checkout, capture and verification passed against test mode; refund is blocked by insufficient test balance and live webhook delivery awaits deployment. | IMP |
@@ -45,8 +45,10 @@
 - Copy status is explicit: `AVAILABLE`, `RESERVED`, `BORROWED`, or `UNLISTED`; the legacy `available` field is retained and database-constrained to match it.
 - Loan status is explicit: `REQUESTED`, `ACCEPTED`, `READY_FOR_HANDOVER`, `REJECTED`, `CANCELLED`, `ACTIVE`, `RETURN_REQUESTED`, or `RETURNED`.
 - A partial unique index permits only one reserved/active loan per copy. Database triggers reject invalid loan/copy transitions and incompatible edits, while row locks serialize acceptance.
+- Copies store an approximate public pickup locality and participant-only exact instructions. Accepted loans get one conversation; messages retain sender and timestamp.
+- Handover PINs are derived from a server secret and random per-loan nonce rather than stored in plaintext. Five failed attempts lock activation; database integrity guards require PIN consumption for `READY_FOR_HANDOVER → ACTIVE`.
 - `user_book` and `copy_image` exist in the database but have no backend or frontend integration.
-- Migrations `001_baseline.sql` through `005_razorpay_payments.sql` are recorded on the existing database. Applying migration `005` preserved all existing application rows and added empty payment, webhook-event and earnings ledgers.
+- Migrations `001_baseline.sql` through `006_exchange_coordination.sql` are recorded on the existing database. Applying migration `006` preserved all existing rows and added empty conversation/message ledgers.
 - Auth migration added nullable `email`/`password_hash` fields so all six legacy users remain intact. New registrations always store both fields.
 
 ### Exposed API surface
@@ -59,13 +61,14 @@
 | `POST /books` | ISBN upsert preserved and now requires authentication; response is validated before commit. |
 | `GET /books` | Verified HTTP 200 with search/pagination code and five seeded records. |
 | `GET /books/{id}` | Verified HTTP 200 for book 1. |
-| `GET /books/{id}/copies` | Uses the authenticated reader location; fee/distance filters work and no client user ID is accepted. |
-| `POST /copies`, `GET /copies/mine` | Authenticated creation and owner inventory with book metadata are tested. |
+| `GET /books/{id}/copies` | Uses the authenticated reader location; fee/distance filters work and results expose approximate pickup locality but never exact meeting instructions. |
+| `POST /copies`, `GET /copies/mine` | Authenticated creation and owner inventory include public pickup locality and owner-only exact instructions. |
 | `PATCH /copies/{id}`, `POST /copies/{id}/unlist` | Owner-only management is implemented; reserved/borrowed copies cannot be edited or unlisted. |
 | `POST /borrows` | Requires start/end dates, enforces owner maximum duration, derives borrower and stored fee server-side, and rejects self/duplicate/unavailable requests. |
 | `POST /borrows/{id}/accept` | Atomically reserves the copy, cancels competing requests, and takes free loans directly to `READY_FOR_HANDOVER`; paid loans remain `ACCEPTED/PENDING`. |
 | `POST /borrows/{id}/reject` | Copy owner authorization and complete response are tested. |
-| `POST /borrows/{id}/handover` | Owner-only handover activates only free or server-verified paid loans during the agreed period. Hidden `/activate` alias preserves compatibility. |
+| `GET /borrows/{id}/coordination`, `POST /borrows/{id}/messages` | Accepted transaction participants can read exact meeting instructions and poll/send private pickup/return messages; outsiders and pre-acceptance requests are rejected. |
+| `POST /borrows/{id}/handover` | Owner-only activation requires the borrower’s six-digit one-time PIN, enforces five attempts, consumes the PIN atomically and still requires the agreed date/payment gate. |
 | `POST /borrows/{id}/return-request`, `POST /borrows/{id}/return` | Borrower initiates return; owner confirms receipt; only confirmation restores availability. |
 | `POST /borrows/{id}/cancel` | Borrower or owner can cancel before handover; a reservation is released atomically. |
 | Dashboard APIs | Incoming/outgoing requests, active borrowing/lending and terminal history return book, copy and public actor details without email or coordinates. |
@@ -83,16 +86,17 @@
 |---|---|---|
 | User identity and authorization | DONE | Registration/login/JWT verified; protected mutations use the token identity and lifecycle transitions enforce owner roles. |
 | Canonical book catalog | IMP | Create/upsert, list/search and detail exist and read paths work. Needs reproducible schema/seed and stronger canonical-ID handling. |
-| Physical copy listing | DONE | Create/list-owned/edit/unlist APIs and owner management UI are verified. |
-| Nearby available copies | DONE | Distance/fee filters and private registration location work; browser geolocation and manual coordinates are supported. |
+| Physical copy listing | DONE | Create/list-owned/edit/unlist APIs and owner UI include public locality plus private exact meeting instructions. Reserved/borrowed locations cannot be changed. |
+| Nearby available copies | DONE | Distance/fee filters and private registration location work; results show approximate pickup locality without exact-detail leakage. |
 | Borrow request | DONE | Authenticated dates, maximum duration, self/duplicate/unavailable checks and cancellation are verified. |
 | Owner accept/reject | DONE | Authorization, atomic reservation and concurrent acceptance protection are verified. |
 | Payment integration | IMP | Real test-mode order, Checkout, capture and server verification passed. Refund logic remains contract-tested, but the real full refund is blocked because the test balance is 98 paise for a 100-paise refund. Live webhook delivery is unverified. |
-| Handover and active loan | DONE | Free handover, date window, actor and transition checks are verified. |
+| Transaction coordination | DONE | Acceptance creates a participant-only conversation; two-way pickup and return messages are REST-polled with sender/content/timestamp. |
+| Handover and active loan | DONE | Borrower-only PIN display, lender verification, date/payment gates, attempt locking, reuse prevention and database activation guard are verified. |
 | Borrower/lender dashboards | DONE | Incoming/outgoing, active borrowing/lending and role-specific lifecycle actions are integrated and browser-verified. |
 | Return and availability restoration | DONE | Borrower initiation, owner receipt and availability restoration are verified. |
 | Transaction history | DONE | Terminal borrowing/lending history is integrated in My Library; a separate transition audit log is not part of the current contract. |
-| End-to-end lifecycle | IMP | The free journey remains browser-verified. The paid journey passed through `READY_FOR_HANDOVER` with real Checkout; provider refund completion remains blocked by the test balance. |
+| End-to-end lifecycle | IMP | The free browser journey covers public/private pickup data, messaging, PIN handover, return coordination and availability restoration. The paid journey passed through `READY_FOR_HANDOVER` with real Checkout; provider refund completion remains blocked by the test balance. |
 
 ### Day 2 — Intelligent discovery
 
@@ -113,7 +117,7 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 1. The audited copy/return/response defects are resolved in Phase 1 and covered by isolated API tests.
 2. Distance and fee filters now work and are covered by an API test.
 3. The active frontend no longer assumes a database user ID; JWT session identity is restored from local storage and validated through `/auth/me`.
-4. The live schema contains `user_book` and `copy_image`, which are absent from repository schema/migrations and application routes.
+4. The baseline migration contains `user_book` and `copy_image`, but neither table has application routes or frontend integration.
 5. PRODUCT.md's free lifecycle is end-to-end through API and UI. Razorpay test-mode now provides the paid gate; actual payouts and security deposits remain explicitly deferred.
 6. Git is now initialized and `main` is preserved; Phase 1 work is isolated on `feature/p2p-borrowing`.
 
@@ -125,12 +129,12 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 | D1-02 | Critical | Accept/reject/activate omit required `returned_date`; mutation may commit and then return HTTP 500. | Resolved | Complete rows are converted to response models before transaction commit. |
 | D1-03 | Critical | Return SQL is invalid and return lifecycle does not match requirements. | Resolved | Borrower return initiation and owner receipt confirmation are implemented and tested. |
 | D1-04 | High | Copy creation success path raises a function-subscript error after commit. | Resolved | Correct query result is validated before commit and tested. |
-| D1-05 | High | No reproducible schema/migrations; current database cannot be rebuilt reliably. | Resolved | Two ordered, replayable migrations and migration ledger added. |
+| D1-05 | High | No reproducible schema/migrations; current database cannot be rebuilt reliably. | Resolved | Six ordered, replayable migrations and a migration ledger are verified. |
 | D1-06 | High | No payment model/provider or verified callback flow. | Implemented / partially live-verified | Provider Checkout, capture and verification passed. Fund the test balance and retry the existing refund; verify signed webhook delivery after deployment. |
 | D1-07 | High | No dashboard/history APIs/UI, copy management UI, or owner workflow. | Resolved | Integrated dashboards, history, copy management and owner actions passed the browser journey. |
 | D1-08 | Medium | Nearby `max_distance_km` and `max_fee` parameters are silently ignored. | Resolved | Both filters applied; fee filtering covered by API test. |
 | D1-09 | Medium | Frontend hard-codes user 5 and backend URL. | Resolved | Active UI uses JWT identity and `VITE_API_URL` with a safe local default. |
-| D1-10 | Medium | No automated tests; only audit smoke checks exist. | Resolved | Eight isolated API tests and an automated production-build browser journey cover the critical P2P path; component-level tests remain optional follow-up. |
+| D1-10 | Medium | No automated tests; only audit smoke checks exist. | Resolved | Twenty-two isolated API tests and an automated browser journey cover the critical P2P, payment, voice and coordination paths; component-level tests remain optional follow-up. |
 | D1-11 | Process | Root is not a Git worktree, so changes cannot be safely reviewed/committed as planned. | Resolved | Git initialized with protected `main` and local feature branch. |
 
 ## 6. Decisions requiring product-owner input
@@ -139,7 +143,7 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 2. **Payments:** resolved for this slice — Razorpay test mode charges the full accepted server-side rental fee before handover; free loans bypass Checkout unchanged.
 3. **Cancellation/refunds/settlement:** resolved for this slice — borrower or lender may cancel before handover, captured payments are refunded, and actual lender payout/security deposits are deferred.
 4. **Borrowing period:** resolved for Phase 2 — borrower-selected start/end dates must fit the owner's maximum `lending_days`; acceptance preserves the exact period.
-5. **Location/handover:** confirm manual locality/coordinates and default radius. Recommended: store coordinates privately, expose only rounded distance/locality, and keep address/contact exchange outside the public discovery API.
+5. **Location/handover:** resolved for the MVP — lender-entered public locality is discoverable, exact meeting text is participant-only after acceptance, and no map provider is used. Default discovery radius remains a later product choice.
 6. **Repository:** confirm whether `.git` metadata is missing accidentally or this folder is an exported snapshot.
 
 ## 7. Prioritized Day 1 implementation plan
@@ -204,17 +208,22 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 | 2026-12-25 | Free two-user UI regression after real paid test | Pass | Registration, listing, voice-search mock, request/cancel/re-request, accept, handover, return, history and availability restoration passed against the isolated database. |
 | 2026-12-25 | Final backend/frontend verification | Pass | `pytest -q`: 20 passed in 45.93s; Oxlint clean; Vite production build completed with 20 modules. |
 | 2026-12-25 | Live Razorpay webhook delivery | Deferred | Requires a deployed HTTPS endpoint; signature and duplicate-event handling remain covered by automated tests. |
+| 2026-12-25 | Apply `006_exchange_coordination.sql` to existing DB | Pass | Counts remained 6 users, 5 books, 7 copies, 1 loan and 0 payments; new conversation/message tables are empty. |
+| 2026-12-25 | `python -m pytest -q` after exchange coordination | Pass | 22 tests passed in 53.20s against a uniquely created/dropped PostgreSQL database. Coverage includes pickup privacy, participant authorization, messaging, PIN secrecy, five-attempt locking, reuse prevention and database activation guards. |
+| 2026-12-25 | Frontend lint/build after exchange coordination | Pass | Oxlint completed cleanly; Vite built 20 modules and the production bundle. |
+| 2026-12-25 | Isolated two-user exchange browser journey | Pass | Listing with pickup fields, public locality/private-detail boundary, acceptance, two-way pickup messages, borrower-only PIN, lender PIN activation, return message, receipt, history and restored availability passed in headless Chrome. |
+| 2026-12-25 | Coordination verification cleanup | Pass | Disposable database, API/Vite/Chrome processes, logs and browser profiles were removed. Existing application rows were preserved. |
 
 Phase 3 verification used only uniquely prefixed disposable databases. The existing application database contents were preserved.
 
 ## 9. Session handoff
 
-- **Last completed task:** Real Razorpay test-mode Checkout/capture verification plus free-flow regression.
-- **Key files changed:** This progress record only; no application behavior changed during provider verification.
-- **Database changes:** Verification used only `bookaround_test_live_razorpay`; the existing application database was not modified.
-- **Verified working:** Real provider order and Checkout, ₹1 capture, server-side signature/provider verification, paid readiness/reservation, rollback on refund failure, and the complete free UI journey.
-- **Known limitations:** The real full refund is blocked by a 2-paise test-balance shortfall. Live webhook delivery requires deployment. Actual payouts and security deposits remain deferred.
-- **Next recommended action:** Ensure the Razorpay test balance is at least the next payment amount, then run one new isolated paid cancellation/refund journey. The prior disposable database was removed during required cleanup, so that application loan cannot be retried. Do not push or merge without approval.
+- **Last completed task:** Physical pickup/return coordination and PIN-verified handover.
+- **Key files changed:** Additive coordination migration; copy/loan schemas and routes; coordination/PIN service and APIs; dashboard/frontend exchange UI; authorization/API/browser tests; product, plan and progress documents.
+- **Database changes:** Added pickup fields, per-loan PIN state, accepted-loan conversations and messages. Migration `006` preserved all existing application rows.
+- **Verified working:** Public locality without exact-detail leakage; accepted participant-only conversation; two-way polling messages; borrower-only PIN; lender verification; five-attempt lock; no PIN reuse; return coordination; complete free browser regression.
+- **Known limitations:** Messaging is five-second polling by design, with no delivery/read indicators or attachments. Pickup locations are lender-entered text with no map validation. The prior Razorpay refund balance limitation and live webhook deployment check remain.
+- **Next recommended action:** Continue with the next approved product milestone; separately fund the Razorpay test balance before a new isolated paid refund verification. Do not push or merge without approval.
 
 ## 10. Milestone history
 
@@ -228,3 +237,4 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 | 2026-12-25 | Sarvam voice search | English/Hindi/Telugu recording, backend transcription proxy and catalog search integration contract-tested | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Razorpay test-mode payments | Paid Checkout lifecycle, signed callbacks, refunds, history and lender ledger implemented and regression-tested | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Razorpay provider verification | Real ₹1 Checkout/capture passed; refund safely diagnosed as blocked by insufficient test balance; free regression remained green | Local verification commit on `feature/p2p-borrowing` |
+| 2026-12-25 | Physical exchange coordination | Privacy-safe pickup location, accepted-loan messaging and PIN-gated handover implemented and verified end to end | Local milestone commit on `feature/p2p-borrowing` |

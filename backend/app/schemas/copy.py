@@ -23,6 +23,8 @@ class PhysicalCopyCreate(BaseModel):
     fee: Decimal = Field(ge=0, decimal_places=2)
     condition: BookCondition
     lending_days: int = Field(default=14, gt=0)
+    pickup_locality: str = Field(min_length=2, max_length=120)
+    pickup_details: str = Field(min_length=5, max_length=500)
 
 
 class PhysicalCopyUpdate(BaseModel):
@@ -31,6 +33,8 @@ class PhysicalCopyUpdate(BaseModel):
     fee: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     condition: BookCondition | None = None
     lending_days: int | None = Field(default=None, gt=0)
+    pickup_locality: str | None = Field(default=None, min_length=2, max_length=120)
+    pickup_details: str | None = Field(default=None, min_length=5, max_length=500)
 
 class PhysicalCopyResponse(BaseModel):
     copy_id: int
@@ -41,12 +45,14 @@ class PhysicalCopyResponse(BaseModel):
     available: bool
     lending_days: int
     status: CopyStatus
+    pickup_locality: str | None
 
 
 class OwnedPhysicalCopyResponse(PhysicalCopyResponse):
     isbn: str | None
     title: str
     author: str | None
+    pickup_details: str | None
 
 class NearbyPhysicalCopyResponse(PhysicalCopyResponse):
     distance_km: float

@@ -19,7 +19,7 @@ router = APIRouter(
 
 COPY_RETURNING = """
     copy_id, owner_user_id, book_id, fee, condition,
-    available, lending_days, status
+    available, lending_days, status, pickup_locality
 """
 
 
@@ -33,6 +33,7 @@ def copy_response(row) -> PhysicalCopyResponse:
         available=row[5],
         lending_days=row[6],
         status=row[7],
+        pickup_locality=row[8],
     )
 
 
@@ -52,9 +53,11 @@ def create_copy(copy: PhysicalCopyCreate, current_user: CurrentUser):
                         book_id,
                         fee,
                         condition,
-                        lending_days
+                        lending_days,
+                        pickup_locality,
+                        pickup_details
                     )
-                    VALUES (%s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                     RETURNING
                         copy_id,
                         owner_user_id,
@@ -63,7 +66,8 @@ def create_copy(copy: PhysicalCopyCreate, current_user: CurrentUser):
                         condition,
                         available,
                         lending_days,
-                        status
+                        status,
+                        pickup_locality
                     """,
                     (
                         current_user.user_id,
@@ -71,6 +75,8 @@ def create_copy(copy: PhysicalCopyCreate, current_user: CurrentUser):
                         copy.fee,
                         copy.condition.value,
                         copy.lending_days,
+                        copy.pickup_locality.strip(),
+                        copy.pickup_details.strip(),
                     ),
                 )
 
@@ -96,7 +102,8 @@ def list_owned_copies(current_user: CurrentUser):
                 SELECT
                     pc.copy_id, pc.owner_user_id, pc.book_id, pc.fee,
                     pc.condition, pc.available, pc.lending_days, pc.status,
-                    b.isbn, b.title, b.author
+                    pc.pickup_locality, b.isbn, b.title, b.author,
+                    pc.pickup_details
                 FROM physical_copy pc
                 JOIN books b ON b.book_id = pc.book_id
                 WHERE pc.owner_user_id = %s
@@ -109,9 +116,10 @@ def list_owned_copies(current_user: CurrentUser):
     return [
         OwnedPhysicalCopyResponse(
             **copy_response(row).model_dump(),
-            isbn=row[8],
-            title=row[9],
-            author=row[10],
+            isbn=row[9],
+            title=row[10],
+            author=row[11],
+            pickup_details=row[12],
         )
         for row in rows
     ]
@@ -161,10 +169,14 @@ def update_copy(
 
             assignments = []
             values = []
-            for field in ("fee", "condition", "lending_days"):
+            for field in (
+                "fee", "condition", "lending_days", "pickup_locality", "pickup_details"
+            ):
                 if field in changes:
                     assignments.append(f"{field} = %s")
                     value = changes[field]
+                    if isinstance(value, str):
+                        value = value.strip()
                     values.append(value.value if hasattr(value, "value") else value)
             values.append(copy_id)
             cursor.execute(

@@ -15,21 +15,24 @@ Deliver a functional MVP in three implementation days, followed by two days of r
 ### P0
 - List, edit and manage physical book copies with condition, location, rental fee and availability.
 - Discover nearby copies with distance and availability; do not expose private residential addresses publicly.
+- Let lenders provide an approximate public pickup locality plus exact meeting instructions. Show only locality and distance during discovery; reveal exact instructions only to the accepted borrower and lender.
 - Request to borrow a copy for an agreed period; owner accepts or rejects.
 - Integrate a payment provider for paid borrowing; support free borrowing without payment.
 - Confirm handover, track active loans and due dates, initiate returns and confirm receipt.
 - Show incoming/outgoing requests, active loans and borrowing/lending history.
+- Create one private transaction conversation after acceptance for pickup and return coordination. Use authenticated REST polling, not general or real-time messaging.
+- Give the borrower a secure one-time handover PIN at `READY_FOR_HANDOVER`; require the lender to verify it before activation, with attempt limits and no reuse.
 - Prevent self-borrowing, unauthorized transitions and overlapping accepted loans for the same copy.
 
 ### Lifecycle
-Discover → Request → Accept/reject → Payment if applicable → Handover confirmation → Active loan → Return requested → Return confirmed → Available again.
+Discover → Request → Accept/reject → Payment if applicable → Coordinate pickup → PIN-verified handover → Active loan → Coordinate return → Return requested → Return confirmed → Available again.
 Handle cancellation and payment failure without incorrectly marking a loan active. Keep payment and loan status consistent; payment success must be verified server-side.
 
 ### P1
 Waitlists and overdue reminders.
 
 ### Acceptance criteria
-Two distinct users can list, locate, request, accept, pay (test mode acceptable if approved), hand over and return a copy. Both dashboards reflect the correct state; availability is restored only after return confirmation. Free borrowing and failed payments are handled correctly.
+Two distinct users can list with a public pickup point, locate, request, accept, privately coordinate, pay (test mode acceptable if approved), complete PIN-verified handover and return a copy. Exact meeting details and transaction messages remain participant-only. Both dashboards reflect the correct state; availability is restored only after return confirmation. Free borrowing and failed payments are handled correctly.
 
 ## 4. Intelligent discovery
 
@@ -59,7 +62,7 @@ A new reader can select preferences, see a relevant feed, search by meaning, ask
 Discover similar readers; likes and comments on activity.
 
 ### P2
-Book discussion groups and private messaging.
+Book discussion groups and general reader-to-reader private messaging. Transaction-specific borrower/lender coordination is part of the P2P P0 flow.
 
 ### Acceptance criteria
 A reader can follow another reader, see permitted reading activity and publish a rating/review visible on the relevant book page. Private notes and private activity must not leak into the public feed.
@@ -99,11 +102,11 @@ Use Sarvam LLM meaningfully for discovery and knowledge retention, including rec
 Detailed tasks belong in PLAN.md.
 
 ## 10. Out of scope
-Complex payment settlement, delivery logistics, crowdsourced pickup/route matching, real-time messaging, custom ML training, complex multi-agent architecture and full diagram editing are not required for the hackathon MVP.
+Complex payment settlement, delivery logistics, external map integrations, crowdsourced pickup/route matching, real-time or general community messaging, custom ML training, complex multi-agent architecture and full diagram editing are not required for the hackathon MVP.
 
 ## 11. Open product decisions
 - Payment provider, test versus live mode, refund/cancellation policy, deposits and lender settlement model.
-- Location input, nearby radius and handover coordination mechanism.
+- Default nearby radius and whether public pickup localities should later use a curated place directory; the MVP uses lender-entered text and no map provider.
 - Book metadata/catalog source and semantic retrieval approach, subject to repository audit.
 - Authentication and privacy defaults, based on existing implementation.
 - Exact onboarding selection count and rating scale.

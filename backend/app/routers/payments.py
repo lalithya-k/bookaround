@@ -20,6 +20,7 @@ from app.services.razorpay import (
     RazorpayConfigurationError,
     RazorpayService,
 )
+from app.services.coordination import new_handover_pin_nonce
 
 
 router = APIRouter(prefix="/payments", tags=["payments"])
@@ -87,10 +88,12 @@ def _record_captured_payment(cursor, copy, borrow, payment, provider_payment_id:
         cursor.execute(
             """
             UPDATE borrow_transaction
-            SET status = 'READY_FOR_HANDOVER', payment_status = 'VERIFIED'
+            SET status = 'READY_FOR_HANDOVER', payment_status = 'VERIFIED',
+                handover_pin_nonce = %s, handover_pin_attempts = 0,
+                handover_pin_used_at = NULL
             WHERE loan_id = %s
             """,
-            (borrow[0],),
+            (new_handover_pin_nonce(), borrow[0]),
         )
     elif borrow[3] in {"READY_FOR_HANDOVER", "ACTIVE", "RETURN_REQUESTED", "RETURNED"}:
         cursor.execute(

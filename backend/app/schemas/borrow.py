@@ -74,6 +74,8 @@ class BorrowDetailResponse(BorrowResponse):
     isbn: str | None
     title: str
     author: str | None
+    pickup_locality: str | None
+    has_conversation: bool
     owner: PublicUserSummary
     borrower: PublicUserSummary
 
@@ -81,3 +83,15 @@ class BorrowDetailResponse(BorrowResponse):
 class BorrowDashboardResponse(BaseModel):
     borrowing: list[BorrowDetailResponse]
     lending: list[BorrowDetailResponse]
+
+
+class HandoverPinVerification(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pin: str
+
+    @model_validator(mode="after")
+    def validate_pin(self):
+        if len(self.pin) != 6 or not self.pin.isdigit():
+            raise ValueError("pin must contain exactly 6 digits")
+        return self

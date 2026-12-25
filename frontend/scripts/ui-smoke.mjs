@@ -5,6 +5,8 @@ const ownerEmail = `ui-owner-${suffix}@example.com`;
 const borrowerEmail = `ui-borrower-${suffix}@example.com`;
 const password = "bookaround-ui-test-password";
 const title = `UI Journey ${suffix}`;
+const pickupLocality = "Central Library";
+const pickupDetails = "Meet beside the staffed information desk";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -85,7 +87,7 @@ async function setField(devtools, label, value) {
     const value = ${quoted(String(value))};
     const wrapper = [...document.querySelectorAll('label')]
       .find((item) => item.childNodes[0]?.textContent.trim().startsWith(labelText));
-    const input = wrapper?.querySelector('input, select');
+    const input = wrapper?.querySelector('input, select, textarea');
     if (!input) return false;
     const setter = Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set;
     setter.call(input, value);
@@ -140,6 +142,8 @@ async function openBook(devtools) {
   })()`);
   if (!opened) throw new Error("Could not open listed book");
   await waitFor(devtools, `document.querySelector('.book-detail-head h1')?.textContent === ${quoted(title)} && !!document.querySelector('.copy-card')`, "available copy details");
+  await waitFor(devtools, `document.querySelector('.copy-card')?.textContent.includes(${quoted(pickupLocality)})`, "approximate pickup locality");
+  if (await devtools.evaluate(`document.querySelector('.copy-card')?.textContent.includes(${quoted(pickupDetails)})`)) throw new Error("Exact pickup details leaked before acceptance");
 }
 
 async function requestBook(devtools) {
@@ -197,6 +201,24 @@ async function libraryAction(devtools, tab, action, expectedStatus) {
   if (expectedStatus) await waitFor(devtools, `document.body.textContent.includes(${quoted(expectedStatus)})`, `${expectedStatus} status`);
 }
 
+async function openCoordination(devtools) {
+  await clickText(devtools, "Coordinate exchange");
+  await waitFor(devtools, `document.body.textContent.includes(${quoted(pickupDetails)}) && !!document.querySelector('.coordination-modal')`, "private exchange coordination");
+}
+
+async function sendCoordinationMessage(devtools, content) {
+  const changed = await devtools.evaluate(`(() => { const input = document.querySelector('.message-form input'); if (!input) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, ${quoted(content)}); input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  if (!changed) throw new Error("Coordination message field not found");
+  await clickText(devtools, "Send");
+  await waitFor(devtools, `document.querySelector('.message-list')?.textContent.includes(${quoted(content)})`, "coordination message");
+}
+
+async function closeCoordination(devtools) {
+  const closed = await devtools.evaluate(`(() => { const button = document.querySelector('button[aria-label="Close coordination"]'); if (!button) return false; button.click(); return true; })()`);
+  if (!closed) throw new Error("Coordination close control not found");
+  await waitFor(devtools, `!document.querySelector('.coordination-modal')`, "coordination close");
+}
+
 async function main() {
   const page = await createPage();
   const devtools = new Devtools(page.webSocketDebuggerUrl);
@@ -213,6 +235,8 @@ async function main() {
     await setField(devtools, "ISBN", `9781${Date.now().toString().slice(-9)}`);
     await setField(devtools, "Rental fee", "0");
     await setField(devtools, "Maximum lending days", "14");
+    await setField(devtools, "Public pickup area", pickupLocality);
+    await setField(devtools, "Exact meeting details", pickupDetails);
     await clickText(devtools, "List this copy");
     await waitFor(devtools, `document.body.textContent.includes('now listed on bookaround')`, "copy listing");
     await logout(devtools);
@@ -228,11 +252,38 @@ async function main() {
 
     await login(devtools, ownerEmail);
     await libraryAction(devtools, "Lending", "Accept", "Ready for handover");
-    await clickText(devtools, "Confirm handover");
-    await waitFor(devtools, `document.body.textContent.includes('Loan updated successfully.') && document.body.textContent.includes('Active')`, "handover activation");
+    await openCoordination(devtools);
+    if (await devtools.evaluate(`!!document.querySelector('.handover-pin')`)) throw new Error("Lender could see borrower handover PIN");
+    await sendCoordinationMessage(devtools, "I can meet at 4 PM by the desk.");
+    await closeCoordination(devtools);
     await logout(devtools);
 
     await login(devtools, borrowerEmail);
+    await route(devtools, "/library");
+    await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, "borrower ready loan");
+    await openCoordination(devtools);
+    await waitFor(devtools, `/^\\d{6}$/.test(document.querySelector('.handover-pin strong')?.textContent.trim() || '')`, "borrower handover PIN");
+    const handoverPin = await devtools.evaluate(`document.querySelector('.handover-pin strong').textContent.trim()`);
+    await sendCoordinationMessage(devtools, "4 PM works for me.");
+    await closeCoordination(devtools);
+    await logout(devtools);
+
+    await login(devtools, ownerEmail);
+    await route(devtools, "/library");
+    await clickText(devtools, "Lending");
+    await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, "lender ready loan");
+    await openCoordination(devtools);
+    await setField(devtools, "Borrower’s handover PIN", handoverPin);
+    await clickText(devtools, "Verify PIN & hand over");
+    await waitFor(devtools, `!document.querySelector('.coordination-modal') && document.body.textContent.includes('Active')`, "PIN handover activation");
+    await logout(devtools);
+
+    await login(devtools, borrowerEmail);
+    await route(devtools, "/library");
+    await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, "active borrowing loan");
+    await openCoordination(devtools);
+    await sendCoordinationMessage(devtools, "I will return it tomorrow morning.");
+    await closeCoordination(devtools);
     await libraryAction(devtools, "Borrowing", "Start return", "Return requested");
     await logout(devtools);
 
@@ -248,7 +299,7 @@ async function main() {
 
     console.log(JSON.stringify({
       result: "pass",
-      journey: ["register", "list", "voice-search", "request", "cancel", "request-again", "accept", "handover", "return-request", "receipt", "history", "availability-restored"],
+      journey: ["register", "list-with-pickup", "public-locality", "private-details", "voice-search", "request", "cancel", "request-again", "accept", "private-messages", "borrower-only-pin", "pin-handover", "return-message", "return-request", "receipt", "history", "availability-restored"],
       title,
     }));
   } finally {

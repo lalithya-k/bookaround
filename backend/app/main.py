@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, users, books, borrowing, copies, dashboard, payments, voice
+from app.routers import auth, users, books, borrowing, coordination, copies, dashboard, payments, voice
 
 from app.database import get_connection
 
@@ -19,6 +19,7 @@ app.include_router(auth.router)
 app.include_router(books.router)
 app.include_router(copies.router)
 app.include_router(borrowing.router)
+app.include_router(coordination.router)
 app.include_router(dashboard.router)
 app.include_router(payments.router)
 app.include_router(voice.router)

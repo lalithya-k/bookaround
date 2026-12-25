@@ -200,6 +200,7 @@ def get_available_copies(
                     pc.available,
                     pc.lending_days,
                     pc.status,
+                    pc.pickup_locality,
                     u.latitude,
                     u.longitude
                 FROM physical_copy pc
@@ -221,8 +222,8 @@ def get_available_copies(
         distance = calculate_distance_km(
             borrower_lat,
             borrower_lon,
-            row[8],
-            row[9]
+            row[9],
+            row[10]
         )
 
         copies.append({
@@ -234,6 +235,7 @@ def get_available_copies(
             "available": row[5],
             "lending_days": row[6],
             "status": row[7],
+            "pickup_locality": row[8],
             "distance_km": round(distance, 2),
         })
 

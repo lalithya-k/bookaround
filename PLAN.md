@@ -29,6 +29,7 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 ### D1.2 — Listing and nearby discovery
 - [ ] Complete list/edit/manage copy UI and APIs, book search/details and available-copy retrieval.
 - [ ] Support user location with consent or manually selected area, distance calculation, filtering and sorting; avoid exposing exact residential coordinates/addresses publicly.
+- [ ] Capture a preferred public pickup locality and private meeting instructions on each copy. Show locality/distance in discovery and reveal exact instructions only within an accepted transaction.
 - [ ] Show condition, fee, availability and request action. Handle empty catalog and location denial.
 
 ### D1.3 — Transaction and payment
@@ -36,10 +37,12 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [ ] Integrate an approved payment provider in sandbox/test mode (pending owner approval). Create payment server-side from stored fee; verify provider signature/status server-side; make callbacks idempotent. Never store card data or trust client success.
 - [ ] Support free borrowing, failed/retried payment and cancellation; document refund/settlement limitations and do not imply real lender payouts if absent.
 - [ ] Confirm handover, active loan and due date, return initiation and owner receipt confirmation; restore availability only after valid return or applicable cancellation.
+- [ ] Create an accepted-loan conversation for authenticated borrower/lender text messages using REST polling. Reuse it for return coordination; do not add general messaging or WebSockets.
+- [ ] Issue a borrower-only one-time PIN at handover readiness. Require lender verification, persist failed attempts, lock brute-force retries and consume the PIN atomically with activation.
 - [ ] Show incoming/outgoing requests, active loans and history.
 
 ### D1 gate
-Two distinct users complete listing → nearby discovery → request → acceptance → verified test payment (or free path) → handover → return → availability restored. Test rejection, unauthorized access, self-borrow, concurrent acceptance, failed payment and duplicate callback. Run backend tests and frontend build. Commit stable slice and update progress.
+Two distinct users complete listing with pickup details → nearby discovery without private-detail leakage → request → acceptance → private coordination → verified test payment (or free path) → PIN handover → return coordination → return → availability restored. Test rejection, unauthorized conversation access, PIN brute force/reuse, self-borrow, concurrent acceptance, failed payment and duplicate callback. Run backend tests and frontend build. Commit stable slice and update progress.
 
 ## 4. Day 2 — Intelligent discovery (Dec 26)
 
@@ -104,7 +107,7 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 
 ## 8. Scope and dependency controls
 
-P0 is defined by PRODUCT.md. Defer waitlists, overdue reminders, voice features, flashcards, spaced repetition, likes/comments, similar-reader discovery, messaging, discussion groups and manual diagram editing until core gates pass. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
+P0 is defined by PRODUCT.md. Defer waitlists, overdue reminders, additional voice features, flashcards, spaced repetition, likes/comments, similar-reader discovery, general community messaging, discussion groups and manual diagram editing until core gates pass. Accepted-loan pickup/return coordination is explicitly part of the Day 1 P2P gate. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
 
 ## 9. Codex execution protocol
 

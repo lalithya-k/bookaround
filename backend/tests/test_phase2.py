@@ -24,6 +24,8 @@ def create_book_and_copy(client, headers, *, fee=0, lending_days=7, isbn="978100
             "fee": fee,
             "condition": "GOOD",
             "lending_days": lending_days,
+            "pickup_locality": "Central Library",
+            "pickup_details": "Meet beside the main public entrance",
         },
     )
     assert response.status_code == 201
@@ -98,7 +100,9 @@ def test_copy_management_dates_cancellation_and_payment_gate(client):
     assert accepted.json()["status"] == "ACCEPTED"
 
     assert client.post(
-        f"/borrows/{loan['loan_id']}/handover", headers=owner_headers
+        f"/borrows/{loan['loan_id']}/handover",
+        headers=owner_headers,
+        json={"pin": "000000"},
     ).status_code == 409
     assert client.patch(
         f"/copies/{copy['copy_id']}", headers=owner_headers, json={"fee": 20}

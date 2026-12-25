@@ -42,7 +42,11 @@ def accepted_paid_loan(client, suffix="paid", fee="125.50"):
     copy = client.post(
         "/copies",
         headers=owner_headers,
-        json={"book_id": book["book_id"], "fee": fee, "condition": "GOOD"},
+        json={
+            "book_id": book["book_id"], "fee": fee, "condition": "GOOD",
+            "pickup_locality": "Community Library",
+            "pickup_details": "Meet at the staffed front desk",
+        },
     ).json()
     period = {
         "start_date": date.today().isoformat(),
@@ -165,8 +169,13 @@ def test_complete_paid_journey_is_server_priced_and_idempotent(client, fake_razo
     assert duplicate_verify.status_code == 200
     assert duplicate_verify.json()["message"] == "Payment was already verified"
 
+    handover_pin = client.get(
+        f"/borrows/{loan['loan_id']}/coordination", headers=borrower_headers
+    ).json()["handover_pin"]
     assert client.post(
-        f"/borrows/{loan['loan_id']}/handover", headers=owner_headers
+        f"/borrows/{loan['loan_id']}/handover",
+        headers=owner_headers,
+        json={"pin": handover_pin},
     ).json()["status"] == "ACTIVE"
     assert client.post(
         f"/borrows/{loan['loan_id']}/return-request", headers=borrower_headers
