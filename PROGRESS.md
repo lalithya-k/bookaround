@@ -4,12 +4,12 @@
 
 ## 1. Current status
 
-- Last updated: 2026-12-25 (Razorpay test-mode payments implemented)
+- Last updated: 2026-12-25 (Razorpay test-mode provider verification)
 - Current milestone: Paid P2P borrowing with Razorpay Checkout
-- Overall status: Free borrowing remains green; paid orders, Checkout, signature/capture verification, webhooks, cancellation refunds, payment history and lender earnings are implemented and contract-tested. Live Razorpay verification awaits test credentials.
+- Overall status: Free borrowing remains green. A real Razorpay test-mode ₹1 Checkout, capture, server verification and paid readiness transition passed in an isolated database. The full refund is currently blocked by the Razorpay test account balance (98 paise available for a 100-paise refund); the application rolled back cancellation and preserved the reservation.
 - Current branch: `feature/p2p-borrowing` (local only; not merged or pushed)
 - Existing data: Preserved; migration `005` left 6 users, 5 books, 7 copies and 1 loan unchanged
-- Next task: Add Razorpay test credentials locally, configure the signed webhook, and run one real test-mode Checkout/refund journey.
+- Next task: Add at least 2 paise to the Razorpay test balance, then retry the existing idempotent cancellation/refund. Configure and verify live webhook delivery after deployment.
 
 ### Status legend
 
@@ -34,7 +34,7 @@
 | Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; 20 migration/auth/P2P/voice/payment tests pass. | DONE |
 | Documentation | Product/plan/progress docs exist; frontend README is untouched Vite template. No root/backend setup documentation. | TODO |
 | Git | Git repository on `main` with local `feature/p2p-borrowing`; `main` is on origin and feature work remains local. | DONE |
-| AI / payments / deployment | Reusable Sarvam and Razorpay REST services exist. Both provider contracts are tested; live-key verification and deployment remain. | IMP |
+| AI / payments / deployment | Reusable Sarvam and Razorpay REST services exist. Razorpay order, Checkout, capture and verification passed against test mode; refund is blocked by insufficient test balance and live webhook delivery awaits deployment. | IMP |
 
 ### Database details
 
@@ -87,12 +87,12 @@
 | Nearby available copies | DONE | Distance/fee filters and private registration location work; browser geolocation and manual coordinates are supported. |
 | Borrow request | DONE | Authenticated dates, maximum duration, self/duplicate/unavailable checks and cancellation are verified. |
 | Owner accept/reject | DONE | Authorization, atomic reservation and concurrent acceptance protection are verified. |
-| Payment integration | IMP | Razorpay test-mode orders, Checkout, capture verification, retry, signed idempotent webhooks, pre-handover refunds and ledgers are implemented. A real provider request is pending local keys. |
+| Payment integration | IMP | Real test-mode order, Checkout, capture and server verification passed. Refund logic remains contract-tested, but the real full refund is blocked because the test balance is 98 paise for a 100-paise refund. Live webhook delivery is unverified. |
 | Handover and active loan | DONE | Free handover, date window, actor and transition checks are verified. |
 | Borrower/lender dashboards | DONE | Incoming/outgoing, active borrowing/lending and role-specific lifecycle actions are integrated and browser-verified. |
 | Return and availability restoration | DONE | Borrower initiation, owner receipt and availability restoration are verified. |
 | Transaction history | DONE | Terminal borrowing/lending history is integrated in My Library; a separate transition audit log is not part of the current contract. |
-| End-to-end lifecycle | IMP | The free journey remains browser-verified. The full paid journey is isolated-API verified with an exact provider fake; real Checkout/refund verification is pending test keys. |
+| End-to-end lifecycle | IMP | The free journey remains browser-verified. The paid journey passed through `READY_FOR_HANDOVER` with real Checkout; provider refund completion remains blocked by the test balance. |
 
 ### Day 2 — Intelligent discovery
 
@@ -126,7 +126,7 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 | D1-03 | Critical | Return SQL is invalid and return lifecycle does not match requirements. | Resolved | Borrower return initiation and owner receipt confirmation are implemented and tested. |
 | D1-04 | High | Copy creation success path raises a function-subscript error after commit. | Resolved | Correct query result is validated before commit and tested. |
 | D1-05 | High | No reproducible schema/migrations; current database cannot be rebuilt reliably. | Resolved | Two ordered, replayable migrations and migration ledger added. |
-| D1-06 | High | No payment model/provider or verified callback flow. | Implemented / live verification pending | Razorpay test-mode integration and tests are complete; configure test credentials and webhook to verify provider-hosted behavior. |
+| D1-06 | High | No payment model/provider or verified callback flow. | Implemented / partially live-verified | Provider Checkout, capture and verification passed. Fund the test balance and retry the existing refund; verify signed webhook delivery after deployment. |
 | D1-07 | High | No dashboard/history APIs/UI, copy management UI, or owner workflow. | Resolved | Integrated dashboards, history, copy management and owner actions passed the browser journey. |
 | D1-08 | Medium | Nearby `max_distance_km` and `max_fee` parameters are silently ignored. | Resolved | Both filters applied; fee filtering covered by API test. |
 | D1-09 | Medium | Frontend hard-codes user 5 and backend URL. | Resolved | Active UI uses JWT identity and `VITE_API_URL` with a safe local default. |
@@ -198,18 +198,23 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 | 2026-12-25 | Paid lifecycle and adverse cases | Pass | Server pricing, unauthorized access, signature/amount rejection, capture, duplicate verification/webhooks, failure/retry, refund, late-capture refund and failed-refund retry are covered. |
 | 2026-12-25 | Frontend lint/build after payments | Pass | Oxlint completed cleanly; Vite built 20 modules and the production bundle. |
 | 2026-12-25 | Isolated production UI regression journey | Pass | The complete two-user free flow plus voice search still passed; the temporary database, browser profile and processes were removed. |
-| 2026-12-25 | Live Razorpay Checkout/refund | Pending keys | No Razorpay secret was supplied or stored. Provider-hosted Checkout, webhook delivery and a real test refund must not be claimed until credentials are configured. |
+| 2026-12-25 | Real Razorpay test-mode order and Checkout | Pass | A disposable borrower paid ₹1 through provider-hosted Checkout in the isolated `bookaround_test_live_razorpay` database; no credential or provider identifier was logged. |
+| 2026-12-25 | Real payment capture and backend verification | Pass | Razorpay reported `captured`; BookAround stored `CAPTURED`/`VERIFIED`, transitioned the loan to `READY_FOR_HANDOVER`, and kept the copy `RESERVED`. |
+| 2026-12-25 | Real cancellation/refund | Blocked by test balance | Preflight confirmed no existing refund. Razorpay reported 98 paise available against the required 100 paise; cancellation returned 502 and the database transaction rolled back, preserving the captured payment, ready loan and reservation. No duplicate payment was created. |
+| 2026-12-25 | Free two-user UI regression after real paid test | Pass | Registration, listing, voice-search mock, request/cancel/re-request, accept, handover, return, history and availability restoration passed against the isolated database. |
+| 2026-12-25 | Final backend/frontend verification | Pass | `pytest -q`: 20 passed in 45.93s; Oxlint clean; Vite production build completed with 20 modules. |
+| 2026-12-25 | Live Razorpay webhook delivery | Deferred | Requires a deployed HTTPS endpoint; signature and duplicate-event handling remain covered by automated tests. |
 
 Phase 3 verification used only uniquely prefixed disposable databases. The existing application database contents were preserved.
 
 ## 9. Session handoff
 
-- **Last completed task:** Razorpay test-mode paid borrowing lifecycle.
-- **Key files changed:** Additive payment migration, reusable Razorpay REST/HMAC service, authenticated payment/webhook APIs, refund-aware cancellation, payment tests, Checkout UI, payment/earnings views, environment example and this progress record.
-- **Database changes:** Added payment transaction, webhook-event and lender-earning ledgers plus expanded payment states and a paid-readiness trigger. Existing application rows were preserved.
-- **Verified working:** Free-flow regression; server pricing; order idempotency; Checkout wiring; signature, capture and amount checks; paid readiness gate; signed deduplicated webhooks; failure/retry; cancellation/refund race orderings; transaction history and lender earnings.
-- **Known limitations:** Live Razorpay behavior is pending test keys. Actual payouts and security deposits are deferred. Lender earnings are accounting records only and become `AVAILABLE` after receipt confirmation.
-- **Next recommended action:** Put the three Razorpay values in ignored `backend/.env`, configure the dashboard webhook, then run one real test card payment and cancellation/refund. Do not push or merge without approval.
+- **Last completed task:** Real Razorpay test-mode Checkout/capture verification plus free-flow regression.
+- **Key files changed:** This progress record only; no application behavior changed during provider verification.
+- **Database changes:** Verification used only `bookaround_test_live_razorpay`; the existing application database was not modified.
+- **Verified working:** Real provider order and Checkout, ₹1 capture, server-side signature/provider verification, paid readiness/reservation, rollback on refund failure, and the complete free UI journey.
+- **Known limitations:** The real full refund is blocked by a 2-paise test-balance shortfall. Live webhook delivery requires deployment. Actual payouts and security deposits remain deferred.
+- **Next recommended action:** Fund the Razorpay test balance by at least 2 paise and retry cancellation for the existing paid loan; do not create another payment solely to mask the balance issue. Do not push or merge without approval.
 
 ## 10. Milestone history
 
@@ -222,3 +227,4 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 | 2026-12-25 | Day 1 Phase 3 | Responsive authenticated P2P frontend and automated two-user production UI journey verified | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Sarvam voice search | English/Hindi/Telugu recording, backend transcription proxy and catalog search integration contract-tested | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Razorpay test-mode payments | Paid Checkout lifecycle, signed callbacks, refunds, history and lender ledger implemented and regression-tested | Local milestone commit on `feature/p2p-borrowing` |
+| 2026-12-25 | Razorpay provider verification | Real ₹1 Checkout/capture passed; refund safely diagnosed as blocked by insufficient test balance; free regression remained green | Local verification commit on `feature/p2p-borrowing` |
