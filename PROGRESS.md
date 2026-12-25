@@ -9,7 +9,7 @@
 - Overall status: Free borrowing remains green. A real Razorpay test-mode ₹1 Checkout, capture, server verification and paid readiness transition passed in an isolated database. The full refund is currently blocked by the Razorpay test account balance (98 paise available for a 100-paise refund); the application rolled back cancellation and preserved the reservation.
 - Current branch: `feature/p2p-borrowing` (local only; not merged or pushed)
 - Existing data: Preserved; migration `005` left 6 users, 5 books, 7 copies and 1 loan unchanged
-- Next task: Add at least 2 paise to the Razorpay test balance, then retry the existing idempotent cancellation/refund. Configure and verify live webhook delivery after deployment.
+- Next task: Ensure the Razorpay test balance can cover a full refund, then run a new isolated paid cancellation/refund verification. Configure and verify live webhook delivery after deployment.
 
 ### Status legend
 
@@ -214,7 +214,7 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 - **Database changes:** Verification used only `bookaround_test_live_razorpay`; the existing application database was not modified.
 - **Verified working:** Real provider order and Checkout, ₹1 capture, server-side signature/provider verification, paid readiness/reservation, rollback on refund failure, and the complete free UI journey.
 - **Known limitations:** The real full refund is blocked by a 2-paise test-balance shortfall. Live webhook delivery requires deployment. Actual payouts and security deposits remain deferred.
-- **Next recommended action:** Fund the Razorpay test balance by at least 2 paise and retry cancellation for the existing paid loan; do not create another payment solely to mask the balance issue. Do not push or merge without approval.
+- **Next recommended action:** Ensure the Razorpay test balance is at least the next payment amount, then run one new isolated paid cancellation/refund journey. The prior disposable database was removed during required cleanup, so that application loan cannot be retried. Do not push or merge without approval.
 
 ## 10. Milestone history
 
