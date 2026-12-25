@@ -95,6 +95,10 @@ Do not consider code generation alone to be task completion.
 
 ## 9. Git and progress management
 
+- Commit after each verified milestone.
+- Obtain approval before merging or pushing.
+- Never commit secrets or rewrite Git history.
+- Keep `main` in a working state.
 - Inspect Git status before editing; preserve existing user changes.
 - Keep diffs focused and review them before reporting completion.
 - Never discard, overwrite or revert unrelated changes.

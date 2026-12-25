@@ -1,7 +1,6 @@
+/* oxlint-disable react/set-state-in-effect -- legacy component retained outside the active entrypoint */
 import { useEffect, useState } from "react";
 import "./App.css";
-
-const DEMO_USER_ID = 5;
 
 function App() {
   const [books, setBooks] = useState([]);
@@ -59,7 +58,7 @@ function App() {
       setSuccessMessage("");
 
       const response = await fetch(
-        `http://localhost:8000/books/${book.book_id}/copies?borrower_user_id=${DEMO_USER_ID}`
+        `http://localhost:8000/books/${book.book_id}/copies`
       );
 
       if (!response.ok) {
@@ -92,10 +91,7 @@ function App() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            copy_id: copyId,
-            borrower_user_id: DEMO_USER_ID,
-          }),
+          body: JSON.stringify({ copy_id: copyId }),
         }
       );
 
