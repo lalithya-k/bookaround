@@ -15,6 +15,7 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
                 "004_p2p_integrity_guards.sql",
                 "005_razorpay_payments.sql",
             "006_exchange_coordination.sql",
+            "007_user_location_name.sql",
             ]
 
             cursor.execute(

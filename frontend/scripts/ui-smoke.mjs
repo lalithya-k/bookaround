@@ -111,8 +111,15 @@ async function register(devtools, { name, username, email }) {
   await setField(devtools, "Username", username);
   await setField(devtools, "Email address", email);
   await setField(devtools, "Password", password);
-  await setField(devtools, "Latitude", "12.9716");
-  await setField(devtools, "Longitude", "77.5946");
+  await devtools.evaluate(`(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, options) => String(input).includes('/locations/search')
+      ? Promise.resolve(new Response(JSON.stringify([{ name: 'Bengaluru, Karnataka, 560001, India', latitude: 12.9716, longitude: 77.5946 }]), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      : originalFetch(input, options);
+  })()`);
+  await setField(devtools, "Locality, city or PIN code", "560001");
+  await waitFor(devtools, `!!document.querySelector('.location-results button')`, "location autocomplete result");
+  await clickText(devtools, "Bengaluru, Karnataka, 560001, India");
   await clickText(devtools, "Create my account");
   await waitFor(devtools, `!!document.querySelector('.hero')`, `${name} registration and login`);
 }
@@ -129,6 +136,17 @@ async function logout(devtools) {
   const clicked = await devtools.evaluate(`(() => { const button = document.querySelector('button[title="Sign out"]'); if (!button) return false; button.click(); return true; })()`);
   if (!clicked) throw new Error("Sign out control not found");
   await waitFor(devtools, `document.body.textContent.includes('Welcome back')`, "logout");
+}
+
+async function updateProfileLocation(devtools) {
+  await route(devtools, "/profile");
+  await waitFor(devtools, `document.body.textContent.includes('Reader profile')`, "profile page");
+  await clickText(devtools, "Update location");
+  await setField(devtools, "Locality, city or PIN code", "560001 updated");
+  await waitFor(devtools, `!!document.querySelector('.location-results button')`, "profile location suggestions");
+  await clickText(devtools, "Bengaluru, Karnataka, 560001, India");
+  await clickText(devtools, "Save location");
+  await waitFor(devtools, `document.body.textContent.includes('Your location was updated.')`, "profile location update");
 }
 
 async function openBook(devtools) {
@@ -227,6 +245,7 @@ async function main() {
     await waitFor(devtools, `document.body.textContent.includes('Join bookaround') || document.body.textContent.includes('Welcome back')`, "bookaround auth page");
 
     await register(devtools, { name: "UI Owner", username: `ui_owner_${suffix}`, email: ownerEmail });
+    await updateProfileLocation(devtools);
     await route(devtools, "/lend");
     await waitFor(devtools, `document.body.textContent.includes('List a book')`, "lending form");
     await clickText(devtools, "Add a new book");
@@ -299,7 +318,7 @@ async function main() {
 
     console.log(JSON.stringify({
       result: "pass",
-      journey: ["register", "list-with-pickup", "public-locality", "private-details", "voice-search", "request", "cancel", "request-again", "accept", "private-messages", "borrower-only-pin", "pin-handover", "return-message", "return-request", "receipt", "history", "availability-restored"],
+      journey: ["register-location-search", "update-location", "list-with-pickup", "public-locality", "private-details", "voice-search", "request", "cancel", "request-again", "accept", "private-messages", "borrower-only-pin", "pin-handover", "return-message", "return-request", "receipt", "history", "availability-restored"],
       title,
     }));
   } finally {

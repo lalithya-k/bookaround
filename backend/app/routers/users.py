@@ -1,8 +1,9 @@
 from fastapi import APIRouter, status, HTTPException
 from psycopg.errors import UniqueViolation
 from app.database import get_connection
+from app.schemas.location import LocationUpdate
 from app.schemas.user import UserCreate, UserResponse
-from app.security import hash_password
+from app.security import CurrentUser, hash_password
 
 router = APIRouter(
     prefix="/users",
@@ -30,8 +31,9 @@ def create_user(user: UserCreate):
                         password_hash,
                         latitude,
                         longitude
+                        , location_name
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                     RETURNING
                         user_id,
                         username,
@@ -39,6 +41,7 @@ def create_user(user: UserCreate):
                         email,
                         latitude,
                         longitude
+                        , location_name
                     """,
                     (
                         user.username,
@@ -47,6 +50,7 @@ def create_user(user: UserCreate):
                         hashed_password,
                         user.latitude,
                         user.longitude,
+                        user.location_name.strip() if user.location_name else None,
                     ),
                 )
 
@@ -59,6 +63,7 @@ def create_user(user: UserCreate):
                     email=created_user[3],
                     latitude=created_user[4],
                     longitude=created_user[5],
+                    location_name=created_user[6],
                 )
 
         return response
@@ -67,3 +72,28 @@ def create_user(user: UserCreate):
             status_code=status.HTTP_409_CONFLICT,
             detail="Username or email already exists"
         )
+
+
+@router.put("/me/location", response_model=UserResponse)
+def update_location(location: LocationUpdate, current_user: CurrentUser):
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE users
+                SET latitude = %s, longitude = %s, location_name = %s
+                WHERE user_id = %s
+                RETURNING user_id, username, name, email, latitude, longitude, location_name
+                """,
+                (
+                    location.latitude,
+                    location.longitude,
+                    location.name.strip(),
+                    current_user.user_id,
+                ),
+            )
+            row = cursor.fetchone()
+    return UserResponse(
+        user_id=row[0], username=row[1], name=row[2], email=row[3],
+        latitude=row[4], longitude=row[5], location_name=row[6],
+    )

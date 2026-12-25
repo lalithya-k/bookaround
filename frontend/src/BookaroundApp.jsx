@@ -54,35 +54,89 @@ function useRoute() {
   return path;
 }
 
+function LocationPicker({ value, onChange }) {
+  const [query, setQuery] = useState(value?.name || "");
+  const [results, setResults] = useState([]);
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(false);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (value?.name === trimmed || trimmed.length < 3) {
+      setResults([]);
+      return undefined;
+    }
+    const id = ++requestId.current;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setStatus("");
+      try {
+        const matches = await api(`/locations/search?q=${encodeURIComponent(trimmed)}`);
+        if (id !== requestId.current) return;
+        setResults(matches);
+        if (matches.length === 0) setStatus("No locations found. Try a nearby locality, city or PIN code.");
+      } catch (error) {
+        if (id === requestId.current) setStatus(error.message);
+      } finally {
+        if (id === requestId.current) setLoading(false);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [query, value?.name]);
+
+  const choose = (location) => {
+    setQuery(location.name);
+    setResults([]);
+    setStatus("Location selected. Coordinates are stored privately for distance calculations.");
+    onChange(location);
+  };
+
+  const locate = () => {
+    if (!navigator.geolocation) {
+      setStatus("Current location is not supported by this browser. Search for your locality instead.");
+      return;
+    }
+    setLoading(true);
+    setResults([]);
+    setStatus("Finding your current location…");
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        const location = await api(`/locations/reverse?latitude=${encodeURIComponent(coords.latitude)}&longitude=${encodeURIComponent(coords.longitude)}`);
+        choose(location);
+      } catch (error) {
+        setStatus(error.message);
+      } finally {
+        setLoading(false);
+      }
+    }, (error) => {
+      setLoading(false);
+      setStatus(error.code === 1
+        ? "Location permission was denied. Search for your locality, city or PIN code instead."
+        : "Your current location is unavailable. Search for it instead.");
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  };
+
+  return <div className="location-picker">
+    <label>Locality, city or PIN code
+      <div className="location-search"><input required value={query} onChange={(event) => { setQuery(event.target.value); onChange(null); }} placeholder="Start typing, for example Indiranagar" autoComplete="off" />{loading && <span className="spinner spinner--small" />}</div>
+    </label>
+    {results.length > 0 && <div className="location-results" role="listbox">{results.map((location) => <button type="button" role="option" key={`${location.latitude}-${location.longitude}`} onClick={() => choose(location)}><Icon name="pin" size={16} /><span>{location.name}</span></button>)}</div>}
+    <button type="button" className="text-button" onClick={locate} disabled={loading}><Icon name="pin" size={16} /> Use my current location</button>
+    {status && <small>{status}</small>}
+    <small className="location-attribution">Location data © OpenStreetMap contributors, powered by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a>.</small>
+  </div>;
+}
+
 function AuthPage({ onAuthenticated }) {
   const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [locationStatus, setLocationStatus] = useState("");
   const [form, setForm] = useState({
-    name: "", username: "", email: "", password: "", latitude: "", longitude: "",
+    name: "", username: "", email: "", password: "", location: null,
   });
 
   const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
-
-  const locate = () => {
-    if (!navigator.geolocation) {
-      setLocationStatus("Location is not supported by this browser.");
-      return;
-    }
-    setLocationStatus("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setForm((current) => ({
-          ...current,
-          latitude: coords.latitude.toFixed(6),
-          longitude: coords.longitude.toFixed(6),
-        }));
-        setLocationStatus("Location added. It is used privately for distance calculations.");
-      },
-      () => setLocationStatus("Location permission was not granted. Enter coordinates manually."),
-    );
-  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -90,12 +144,14 @@ function AuthPage({ onAuthenticated }) {
     setError("");
     try {
       if (mode === "register") {
+        if (!form.location) throw new Error("Select a location from the suggestions or use your current location.");
         await api("/users", {
           method: "POST",
           body: {
             name: form.name.trim(), username: form.username.trim().toLowerCase(),
             email: form.email.trim(), password: form.password,
-            latitude: Number(form.latitude), longitude: Number(form.longitude),
+            latitude: form.location.latitude, longitude: form.location.longitude,
+            location_name: form.location.name,
           },
         });
       }
@@ -143,12 +199,7 @@ function AuthPage({ onAuthenticated }) {
             <label>Password<input required type="password" minLength="8" value={form.password} onChange={update("password")} placeholder="At least 8 characters" autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>
             {mode === "register" && <fieldset className="location-fields">
               <legend>Location for nearby books</legend>
-              <div className="field-row">
-                <label>Latitude<input required type="number" step="any" min="-90" max="90" value={form.latitude} onChange={update("latitude")} placeholder="12.9716" /></label>
-                <label>Longitude<input required type="number" step="any" min="-180" max="180" value={form.longitude} onChange={update("longitude")} placeholder="77.5946" /></label>
-              </div>
-              <button type="button" className="text-button" onClick={locate}><Icon name="pin" size={16} /> Use my current location</button>
-              {locationStatus && <small>{locationStatus}</small>}
+              <LocationPicker value={form.location} onChange={(location) => setForm((current) => ({ ...current, location }))} />
             </fieldset>}
             <Button type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in to bookaround" : "Create my account"}</Button>
           </form>
@@ -593,8 +644,22 @@ function PlaceholderPage({ type }) {
   return <section className="content-section"><PageHeader eyebrow="Coming in the next build" title={community ? "Community" : "Intelligent discovery"} description={community ? "Follow readers, share reviews and see community reading activity." : "Personal recommendations and natural-language book discovery powered by real catalog data."} /><div className="placeholder-panel"><span><Icon name={community ? "users" : "search"} size={36} /></span><h2>Not implemented yet</h2><p>This section is intentionally marked as upcoming. No mock activity, recommendations or AI results are being shown.</p><Button onClick={() => go("/home")}>Browse the real catalog</Button></div></section>;
 }
 
-function ProfilePage({ user, onLogout }) {
-  return <section className="content-section narrow-section"><PageHeader eyebrow="Reader profile" title={user.name} description={`@${user.username}`} /><div className="profile-card"><span className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div><h2>{user.name}</h2><p>{user.email}</p></div><dl><div><dt>Location</dt><dd>{user.latitude != null ? `${Number(user.latitude).toFixed(3)}, ${Number(user.longitude).toFixed(3)}` : "Not provided"}</dd></div><div><dt>Privacy</dt><dd>Exact coordinates are never shown in public copy results.</dd></div></dl><Alert type="info">Profile editing and public reading shelves are not implemented yet.</Alert><Button variant="ghost" onClick={onLogout}>Sign out</Button></div></section>;
+function ProfilePage({ user, token, onUserUpdated, onLogout }) {
+  const [editing, setEditing] = useState(false);
+  const [location, setLocation] = useState(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude } : null);
+  const [message, setMessage] = useState({});
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!location) { setMessage({ type: "error", text: "Select a location from the suggestions first." }); return; }
+    setBusy(true);
+    try {
+      const updated = await api("/users/me/location", { method: "PUT", token, body: location });
+      onUserUpdated(updated); setEditing(false);
+      setMessage({ type: "success", text: "Your location was updated." });
+    } catch (error) { setMessage({ type: "error", text: error.message }); }
+    finally { setBusy(false); }
+  };
+  return <section className="content-section narrow-section"><PageHeader eyebrow="Reader profile" title={user.name} description={`@${user.username}`} /><div className="profile-card"><span className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div><h2>{user.name}</h2><p>{user.email}</p></div><dl><div><dt>Location</dt><dd>{user.location_name || (user.latitude != null ? "Saved location (name unavailable)" : "Not provided")}</dd></div><div><dt>Privacy</dt><dd>Your coordinates are used privately for distance calculations and are never shown in public copy results.</dd></div></dl><Alert type={message.type}>{message.text}</Alert>{editing ? <div className="profile-location-editor"><LocationPicker value={location} onChange={setLocation} /><div className="modal__actions"><Button variant="ghost" onClick={() => { setEditing(false); setLocation(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude } : null); }}>Cancel</Button><Button onClick={save} disabled={busy || !location}>{busy ? "Saving…" : "Save location"}</Button></div></div> : <Button variant="ghost" onClick={() => setEditing(true)}>Update location</Button>}<Alert type="info">Public reading shelves are not implemented yet.</Alert><Button variant="ghost" onClick={onLogout}>Sign out</Button></div></section>;
 }
 
 export default function BookaroundApp() {
@@ -613,7 +678,7 @@ export default function BookaroundApp() {
     if (path === "/library") return <LibraryPage token={session.token} />;
     if (path === "/discover") return <PlaceholderPage type="discover" />;
     if (path === "/community") return <PlaceholderPage type="community" />;
-    if (path === "/profile") return <ProfilePage user={session.user} onLogout={logout} />;
+    if (path === "/profile") return <ProfilePage user={session.user} token={session.token} onUserUpdated={(user) => setSession((current) => ({ ...current, user }))} onLogout={logout} />;
     return <HomePage token={session.token} />;
   }, [path, session.token, session.user]);
   if (session.loading) return <div className="boot-screen"><span className="brand__mark">b</span><Spinner label="Opening bookaround…" /></div>;

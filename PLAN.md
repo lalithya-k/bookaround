@@ -29,6 +29,7 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 ### D1.2 — Listing and nearby discovery
 - [ ] Complete list/edit/manage copy UI and APIs, book search/details and available-copy retrieval.
 - [ ] Support user location with consent or manually selected area, distance calculation, filtering and sorting; avoid exposing exact residential coordinates/addresses publicly.
+- [x] Replace raw coordinate entry with debounced Geoapify locality/city/PIN search, reverse-geocode consented browser coordinates, and allow authenticated location updates while retaining private stored coordinates.
 - [ ] Capture a preferred public pickup locality and private meeting instructions on each copy. Show locality/distance in discovery and reveal exact instructions only within an accepted transaction.
 - [ ] Show condition, fee, availability and request action. Handle empty catalog and location denial.
 

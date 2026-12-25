@@ -87,7 +87,7 @@ def get_current_user(
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT user_id, username, name, email, latitude, longitude
+                SELECT user_id, username, name, email, latitude, longitude, location_name
                 FROM users
                 WHERE user_id = %s
                 """,
@@ -105,6 +105,7 @@ def get_current_user(
         email=user[3],
         latitude=user[4],
         longitude=user[5],
+        location_name=user[6],
     )
 
 

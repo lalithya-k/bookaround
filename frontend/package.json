@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "test:ui": "node scripts/ui-smoke.mjs",
+    "test:location-ui": "node scripts/location-ui-smoke.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 
 class UserCreate(BaseModel):
@@ -32,6 +32,16 @@ class UserCreate(BaseModel):
         le=180
     )
 
+    location_name: str | None = Field(default=None, min_length=2, max_length=160)
+
+    @model_validator(mode="after")
+    def validate_location(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be provided together")
+        if self.location_name is not None and self.latitude is None:
+            raise ValueError("coordinates are required with location_name")
+        return self
+
 
 class UserResponse(BaseModel):
     user_id: int
@@ -40,3 +50,4 @@ class UserResponse(BaseModel):
     email: EmailStr | None = None
     latitude: float | None = None
     longitude: float | None = None
+    location_name: str | None = None

@@ -218,6 +218,16 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 
 ## 9. Session handoff
 
+### Location selection enhancement (2026-12-26)
+
+- Added migration `007_user_location_name.sql`; all 8 existing users and their stored coordinates were preserved, with nullable readable names for backward compatibility.
+- Added a backend-only Geoapify service and `/locations/search` plus `/locations/reverse` proxies. Results are reduced to locality/city/state/PIN/country labels so house numbers and street names are not relayed to the UI.
+- Added authenticated `PUT /users/me/location`; nearby-book distance calculations continue using the existing private latitude/longitude columns.
+- Replaced registration coordinate fields with a 400 ms debounced location picker, retained current-location consent with reverse geocoding, and added profile location updates. Permission denial, unsupported/unavailable geolocation, empty results, timeouts, provider errors and rate limits have user-facing states.
+- Official Geoapify review: autocomplete/reverse geocoding cost one credit per request; the current free allowance is 3,000 credits/day shared across free projects, may return HTTP 429 over limits, and requires Geoapify/OpenStreetMap attribution. Attribution is present in the picker.
+- Verification: backend `pytest -q` passed 26 tests in 48.95s; frontend Oxlint and Vite production build passed. A focused isolated headless-browser journey passed debounced search, selection, registration and authenticated profile update. Provider-contract/browser tests use deterministic responses and do not consume quota.
+- Live Geoapify verification remains pending because `GEOAPIFY_API_KEY` is not configured in `backend/.env`.
+
 - **Last completed task:** Physical pickup/return coordination and PIN-verified handover.
 - **Key files changed:** Additive coordination migration; copy/loan schemas and routes; coordination/PIN service and APIs; dashboard/frontend exchange UI; authorization/API/browser tests; product, plan and progress documents.
 - **Database changes:** Added pickup fields, per-loan PIN state, accepted-loan conversations and messages. Migration `006` preserved all existing application rows.
@@ -238,3 +248,4 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 | 2026-12-25 | Razorpay test-mode payments | Paid Checkout lifecycle, signed callbacks, refunds, history and lender ledger implemented and regression-tested | Local milestone commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Razorpay provider verification | Real ₹1 Checkout/capture passed; refund safely diagnosed as blocked by insufficient test balance; free regression remained green | Local verification commit on `feature/p2p-borrowing` |
 | 2026-12-25 | Physical exchange coordination | Privacy-safe pickup location, accepted-loan messaging and PIN-gated handover implemented and verified end to end | Local milestone commit on `feature/p2p-borrowing` |
+| 2026-12-26 | Human-readable location selection | Backend-only Geoapify search/reverse proxy, debounced registration picker and profile location update implemented and isolated-browser verified; live provider call pending local key configuration | Local milestone commit on `feature/p2p-borrowing` |

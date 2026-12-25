@@ -15,6 +15,7 @@ Deliver a functional MVP in three implementation days, followed by two days of r
 ### P0
 - List, edit and manage physical book copies with condition, location, rental fee and availability.
 - Discover nearby copies with distance and availability; do not expose private residential addresses publicly.
+- Let readers choose or update one area by searching locality, city or PIN code, or by consenting to browser location. Store coordinates privately for distance calculations and show a readable area name instead of raw coordinates.
 - Let lenders provide an approximate public pickup locality plus exact meeting instructions. Show only locality and distance during discovery; reveal exact instructions only to the accepted borrower and lender.
 - Request to borrow a copy for an agreed period; owner accepts or rejects.
 - Integrate a payment provider for paid borrowing; support free borrowing without payment.
@@ -102,11 +103,11 @@ Use Sarvam LLM meaningfully for discovery and knowledge retention, including rec
 Detailed tasks belong in PLAN.md.
 
 ## 10. Out of scope
-Complex payment settlement, delivery logistics, external map integrations, crowdsourced pickup/route matching, real-time or general community messaging, custom ML training, complex multi-agent architecture and full diagram editing are not required for the hackathon MVP.
+Complex payment settlement, delivery logistics, interactive maps, crowdsourced pickup/route matching, real-time or general community messaging, custom ML training, complex multi-agent architecture and full diagram editing are not required for the hackathon MVP. Geoapify geocoding is used only for location search and reverse geocoding.
 
 ## 11. Open product decisions
 - Payment provider, test versus live mode, refund/cancellation policy, deposits and lender settlement model.
-- Default nearby radius and whether public pickup localities should later use a curated place directory; the MVP uses lender-entered text and no map provider.
+- Default nearby radius remains open. Reader location selection uses Geoapify area search without an interactive map; lender pickup instructions remain separately entered and privacy-scoped.
 - Book metadata/catalog source and semantic retrieval approach, subject to repository audit.
 - Authentication and privacy defaults, based on existing implementation.
 - Exact onboarding selection count and rating scale.

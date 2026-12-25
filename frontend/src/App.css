@@ -248,6 +248,17 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .location-fields { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf8; }
 .location-fields legend { padding: 0 5px; font-size: .8rem; font-weight: 750; }
 .location-fields small { color: var(--muted); line-height: 1.45; }
+.location-picker { position: relative; display: grid; gap: 10px; }
+.location-search { position: relative; }
+.location-search input { padding-right: 42px; }
+.location-search .spinner { position: absolute; top: 50%; right: 13px; transform: translateY(-50%); }
+.location-results { position: absolute; z-index: 30; top: 67px; right: 0; left: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: #fff; box-shadow: 0 14px 32px rgba(40,30,20,.15); }
+.location-results button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 11px 13px; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; }
+.location-results button:last-child { border-bottom: 0; }
+.location-results button:hover, .location-results button:focus-visible { background: #f4edf5; }
+.location-attribution { font-size: .68rem; }
+.location-attribution a { color: var(--purple); text-decoration: underline; }
+.profile-location-editor { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf8; }
 .text-button { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--purple); font-size: .8rem; font-weight: 750; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 
