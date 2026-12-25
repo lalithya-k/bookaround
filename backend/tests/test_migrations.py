@@ -11,6 +11,8 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
             assert [row[0] for row in cursor.fetchall()] == [
                 "001_baseline.sql",
                 "002_user_auth.sql",
+                "003_p2p_lifecycle.sql",
+                "004_p2p_integrity_guards.sql",
             ]
 
             cursor.execute(
@@ -22,3 +24,27 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
             )
             columns = {row[0] for row in cursor.fetchall()}
             assert {"email", "password_hash"}.issubset(columns)
+
+            cursor.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'borrow_transaction'
+                """
+            )
+            borrow_columns = {row[0] for row in cursor.fetchall()}
+            assert {
+                "requested_start_date",
+                "requested_end_date",
+                "payment_status",
+            }.issubset(borrow_columns)
+
+            cursor.execute(
+                """
+                SELECT indexname FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname = 'uq_one_reserved_or_active_loan_per_copy'
+                """
+            )
+            assert cursor.fetchone() is not None

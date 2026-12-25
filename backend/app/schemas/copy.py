@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field
-from enum import Enum 
+from enum import Enum
 from decimal import Decimal
 
 class BookCondition(str, Enum):
@@ -9,6 +9,13 @@ class BookCondition(str, Enum):
     VERY_GOOD = "VERY_GOOD"
     LIKE_NEW = "LIKE_NEW"
 
+
+class CopyStatus(str, Enum):
+    AVAILABLE = "AVAILABLE"
+    RESERVED = "RESERVED"
+    BORROWED = "BORROWED"
+    UNLISTED = "UNLISTED"
+
 class PhysicalCopyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -16,6 +23,14 @@ class PhysicalCopyCreate(BaseModel):
     fee: Decimal = Field(ge=0)
     condition: BookCondition
     lending_days: int = Field(default=14, gt=0)
+
+
+class PhysicalCopyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fee: Decimal | None = Field(default=None, ge=0)
+    condition: BookCondition | None = None
+    lending_days: int | None = Field(default=None, gt=0)
 
 class PhysicalCopyResponse(BaseModel):
     copy_id: int
@@ -25,6 +40,13 @@ class PhysicalCopyResponse(BaseModel):
     condition: BookCondition
     available: bool
     lending_days: int
+    status: CopyStatus
+
+
+class OwnedPhysicalCopyResponse(PhysicalCopyResponse):
+    isbn: str | None
+    title: str
+    author: str | None
 
 class NearbyPhysicalCopyResponse(PhysicalCopyResponse):
     distance_km: float

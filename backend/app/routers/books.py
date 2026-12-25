@@ -199,13 +199,14 @@ def get_available_copies(
                     pc.condition,
                     pc.available,
                     pc.lending_days,
+                    pc.status,
                     u.latitude,
                     u.longitude
                 FROM physical_copy pc
                 JOIN users u
                     ON pc.owner_user_id = u.user_id
                 WHERE pc.book_id = %s
-                  AND pc.available = TRUE
+                  AND pc.status = 'AVAILABLE'
                   AND u.latitude IS NOT NULL
                   AND u.longitude IS NOT NULL
                 """,
@@ -220,8 +221,8 @@ def get_available_copies(
         distance = calculate_distance_km(
             borrower_lat,
             borrower_lon,
-            row[7],
-            row[8]
+            row[8],
+            row[9]
         )
 
         copies.append({
@@ -232,6 +233,7 @@ def get_available_copies(
             "condition": row[4],
             "available": row[5],
             "lending_days": row[6],
+            "status": row[7],
             "distance_km": round(distance, 2),
         })
 

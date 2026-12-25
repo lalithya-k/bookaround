@@ -4,12 +4,12 @@
 
 ## 1. Current status
 
-- Last updated: 2026-12-25 (Day 1 Phase 1 complete)
-- Current milestone: Day 1 — Phase 1 identity, migrations and backend safety
-- Overall status: Phase 1 verified; authenticated backend lifecycle foundation is ready for the remaining P2P flow
+- Last updated: 2026-12-25 (Day 1 Phase 2 complete)
+- Current milestone: Day 1 — Phase 2 P2P copy and free-borrowing backend
+- Overall status: Phase 2 verified; the authenticated free borrowing API journey is complete, with paid handover deliberately blocked pending payment integration
 - Current branch: `feature/p2p-borrowing` (local only; not merged or pushed)
 - Existing data: Preserved; all six pre-migration table row counts were unchanged
-- Next task: Day 1 Phase 2 — copy management, requested borrowing periods, dashboards and the complete free-borrowing flow.
+- Next task: Connect the existing frontend to authentication and the Phase 2 contracts, then add the approved sandbox payment provider as a separate milestone.
 
 ### Status legend
 
@@ -28,10 +28,10 @@
 | Architecture | Small monorepo: synchronous FastAPI route functions call psycopg directly; React/Vite single-page frontend calls hard-coded REST URLs. No service/repository layer. | IMP |
 | Backend | Python 3.13.5; FastAPI 0.141.1, Pydantic 2.13.5, psycopg 3.3.6, Uvicorn 0.54.0. Routers: users, books, copies, borrows. | IMP |
 | Database | PostgreSQL 18.6. Six live tables: `users`, `books`, `physical_copy`, `copy_image`, `borrow_transaction`, `user_book`. Local `.env` supplies five DB settings. | IMP |
-| Schema management | Ordered SQL migrations plus `python -m app.migrations`; baseline and auth migrations replay successfully and are idempotent. | DONE |
+| Schema management | Four ordered SQL migrations plus `python -m app.migrations`; lifecycle state, date, reservation and transition guards replay successfully and are idempotent. | DONE |
 | Frontend | React 19.2.8 + Vite 8.3.4. One `App.jsx` supports catalog search, copy discovery and borrow request for hard-coded user ID 5. | IMP |
 | Authentication | Email/password registration, Argon2 hashes, JWT login/current-user endpoint and bearer dependencies. Copy/borrow identity is derived from the token. | DONE |
-| Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; five migration/auth/P2P API tests pass. | DONE |
+| Tests | Pytest creates and drops a uniquely named isolated PostgreSQL database; eight migration/auth/P2P API tests pass. | DONE |
 | Documentation | Product/plan/progress docs exist; frontend README is untouched Vite template. No root/backend setup documentation. | TODO |
 | Git | Git repository on `main` with local `feature/p2p-borrowing`; `main` is on origin and feature work remains local. | DONE |
 | AI / payments / deployment | No Sarvam integration, payment provider integration, or deployment configuration. | TODO |
@@ -42,9 +42,11 @@
 - Existing loan/copy state is consistent for the sole request: loan 1 is `REQUESTED` and its copy remains available.
 - Useful constraints exist for IDs, foreign keys, fee/rating/range checks, enumerated status strings, and unique usernames/ISBNs.
 - A partial unique index prevents duplicate `REQUESTED` rows for the same copy/borrower.
-- There is no database-backed guarantee limiting a copy to one `ACCEPTED`/`ACTIVE` loan. No migration can reproduce any current constraint.
+- Copy status is explicit: `AVAILABLE`, `RESERVED`, `BORROWED`, or `UNLISTED`; the legacy `available` field is retained and database-constrained to match it.
+- Loan status is explicit: `REQUESTED`, `ACCEPTED`, `READY_FOR_HANDOVER`, `REJECTED`, `CANCELLED`, `ACTIVE`, `RETURN_REQUESTED`, or `RETURNED`.
+- A partial unique index permits only one reserved/active loan per copy. Database triggers reject invalid loan/copy transitions and incompatible edits, while row locks serialize acceptance.
 - `user_book` and `copy_image` exist in the database but have no backend or frontend integration.
-- Migrations `001_baseline.sql` and `002_user_auth.sql` are recorded in `schema_migrations` on the existing database.
+- Migrations `001_baseline.sql` through `004_p2p_integrity_guards.sql` are recorded on the existing database. Applying Phase 2 preserved all six application-table row counts.
 - Auth migration added nullable `email`/`password_hash` fields so all six legacy users remain intact. New registrations always store both fields.
 
 ### Exposed API surface
@@ -58,13 +60,15 @@
 | `GET /books` | Verified HTTP 200 with search/pagination code and five seeded records. |
 | `GET /books/{id}` | Verified HTTP 200 for book 1. |
 | `GET /books/{id}/copies` | Uses the authenticated reader location; fee/distance filters work and no client user ID is accepted. |
-| `POST /copies` | Fixed and tested; owner comes from JWT and forged owner fields are rejected. Response validation occurs before commit. |
-| `POST /borrows` | Authenticated borrower is server-derived; self/duplicate checks and copy locking are retained. Requested dates remain Phase 2 work. |
-| `POST /borrows/{id}/accept` | Copy owner authorization, row locking, cancellation and complete response are tested. |
+| `POST /copies`, `GET /copies/mine` | Authenticated creation and owner inventory with book metadata are tested. |
+| `PATCH /copies/{id}`, `POST /copies/{id}/unlist` | Owner-only management is implemented; reserved/borrowed copies cannot be edited or unlisted. |
+| `POST /borrows` | Requires start/end dates, enforces owner maximum duration, derives borrower and stored fee server-side, and rejects self/duplicate/unavailable requests. |
+| `POST /borrows/{id}/accept` | Atomically reserves the copy, cancels competing requests, and takes free loans directly to `READY_FOR_HANDOVER`; paid loans remain `ACCEPTED/PENDING`. |
 | `POST /borrows/{id}/reject` | Copy owner authorization and complete response are tested. |
-| `POST /borrows/{id}/activate` | Owner-confirmed handover sets dates and returns a complete validated response. Payment gating remains later work. |
-| `POST /borrows/{id}/return` | Invalid SQL fixed; only the owner can confirm receipt, return date persists and availability is restored. A separate borrower return-request state remains Phase 2 work. |
-| Dashboard/history APIs | Absent. |
+| `POST /borrows/{id}/handover` | Owner-only handover activates only free or server-verified paid loans during the agreed period. Hidden `/activate` alias preserves compatibility. |
+| `POST /borrows/{id}/return-request`, `POST /borrows/{id}/return` | Borrower initiates return; owner confirms receipt; only confirmation restores availability. |
+| `POST /borrows/{id}/cancel` | Borrower or owner can cancel before handover; a reservation is released atomically. |
+| Dashboard APIs | Incoming/outgoing requests, active borrowing/lending and terminal history return book, copy and public actor details without email or coordinates. |
 
 ## 3. Product requirement coverage
 
@@ -74,16 +78,16 @@
 |---|---|---|
 | User identity and authorization | DONE | Registration/login/JWT verified; protected mutations use the token identity and lifecycle transitions enforce owner roles. |
 | Canonical book catalog | IMP | Create/upsert, list/search and detail exist and read paths work. Needs reproducible schema/seed and stronger canonical-ID handling. |
-| Physical copy listing | IMP | Authenticated copy creation is fixed and tested. List-owned/edit/delete/manage APIs and UI remain. |
-| Nearby available copies | IMP | Authenticated distance/sort and fee/distance filters work. Location consent/update UI remains. |
-| Borrow request | IMP | Authenticated identity, self/duplicate guards and locking are tested. Requested period and cancellation remain. |
-| Owner accept/reject | IMP | Authorized transitions and complete responses are tested; dashboard integration remains. |
-| Payment integration | TODO | No provider, payment data/status, callback, failure handling, refund, or settlement model. Free loans are not explicitly modeled. |
-| Handover and active loan | IMP | Owner-authorized handover activation works; payment gating remains out of Phase 1. |
-| Borrower/lender dashboards | TODO | No incoming/outgoing/active/history APIs or UI. |
-| Return and availability restoration | IMP | Owner receipt confirmation and availability restoration work; borrower return initiation remains Phase 2. |
-| Transaction history | TODO | Data is retained, but there is no query API/UI or transition audit trail. |
-| End-to-end lifecycle | TODO | Cannot complete the PRODUCT.md acceptance journey. |
+| Physical copy listing | IMP | Create/list-owned/edit/unlist APIs are verified; management UI remains. |
+| Nearby available copies | IMP | Copy-state, distance and fee filtering work; location consent/update UI remains. |
+| Borrow request | DONE | Authenticated dates, maximum duration, self/duplicate/unavailable checks and cancellation are verified. |
+| Owner accept/reject | DONE | Authorization, atomic reservation and concurrent acceptance protection are verified. |
+| Payment integration | IMP | `NOT_REQUIRED/PENDING/VERIFIED/FAILED` model and handover gate exist; provider creation/callback/failure handling remain. |
+| Handover and active loan | DONE | Free handover, date window, actor and transition checks are verified. |
+| Borrower/lender dashboards | IMP | Required backend APIs are verified; UI remains. |
+| Return and availability restoration | DONE | Borrower initiation, owner receipt and availability restoration are verified. |
+| Transaction history | IMP | Terminal history API exists; there is no separate transition audit log or UI. |
+| End-to-end lifecycle | IMP | Complete two-user free API journey passes; payment provider and UI journey remain outside Phase 2. |
 
 ### Day 2 — Intelligent discovery
 
@@ -102,9 +106,9 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 
 1. The audited copy/return/response defects are resolved in Phase 1 and covered by isolated API tests.
 2. Distance and fee filters now work and are covered by an API test.
-3. The frontend still assumes pre-existing database user 5 and has no authentication UI. Protected copy/borrow calls now correctly require a bearer token; frontend integration is intentionally deferred beyond this backend phase.
+3. The frontend still assumes pre-existing database user 5 and has no authentication UI. Phase 2 intentionally did not redesign it, so it cannot yet exercise the authenticated lifecycle.
 4. The live schema contains `user_book` and `copy_image`, which are absent from repository schema/migrations and application routes.
-5. PRODUCT.md requires agreed periods, payment consistency, handover confirmation, return initiation/receipt, dashboards/history, and authorization; none is end-to-end despite similarly named borrow routes.
+5. PRODUCT.md's free API lifecycle is now end-to-end. The full Day 1 product gate still requires frontend integration and an approved payment provider for paid borrowing.
 6. Git is now initialized and `main` is preserved; Phase 1 work is isolated on `feature/p2p-borrowing`.
 
 ## 5. Bugs, blockers and limitations
@@ -113,11 +117,11 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 |---|---|---|---|---|
 | D1-01 | Critical | No authentication/authorization; users and loan actors can be impersonated. | Resolved | JWT identity and owner/borrower authorization verified. |
 | D1-02 | Critical | Accept/reject/activate omit required `returned_date`; mutation may commit and then return HTTP 500. | Resolved | Complete rows are converted to response models before transaction commit. |
-| D1-03 | Critical | Return SQL is invalid and return lifecycle does not match requirements. | Partial | SQL, authorization and receipt confirmation fixed; separate return initiation remains. |
+| D1-03 | Critical | Return SQL is invalid and return lifecycle does not match requirements. | Resolved | Borrower return initiation and owner receipt confirmation are implemented and tested. |
 | D1-04 | High | Copy creation success path raises a function-subscript error after commit. | Resolved | Correct query result is validated before commit and tested. |
 | D1-05 | High | No reproducible schema/migrations; current database cannot be rebuilt reliably. | Resolved | Two ordered, replayable migrations and migration ledger added. |
-| D1-06 | High | No payment model/provider or free/failed/callback flow. | Blocked on decision | Select provider/test mode and policy. |
-| D1-07 | High | No dashboard/history APIs/UI, copy management UI, or owner workflow. | Open | Build after lifecycle contract is stable. |
+| D1-06 | High | No payment model/provider or verified callback flow. | Partial / blocked on decision | Status/gate are ready; select provider/test mode and policy. |
+| D1-07 | High | No dashboard/history APIs/UI, copy management UI, or owner workflow. | Partial | Backend APIs are verified; frontend integration remains. |
 | D1-08 | Medium | Nearby `max_distance_km` and `max_fee` parameters are silently ignored. | Resolved | Both filters applied; fee filtering covered by API test. |
 | D1-09 | Medium | Frontend hard-codes user 5 and backend URL. | Open | Replace with authenticated session and environment API base. |
 | D1-10 | Medium | No automated tests; only audit smoke checks exist. | Partial | Five backend API tests use an isolated PostgreSQL database; frontend component tests remain. |
@@ -128,7 +132,7 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 1. **Authentication:** resolved for Phase 1 — email/password, Argon2 and JWT bearer tokens implemented.
 2. **Payments:** choose provider and confirm sandbox/test credentials. Also define whether the MVP charges the full stored fee at acceptance or before handover, and explicitly approve a free-only first slice while credentials are pending.
 3. **Cancellation/refunds/settlement:** define who may cancel in each pre-handover state, whether any test refund is required, and whether lender payout is explicitly out of scope (recommended for MVP).
-4. **Borrowing period:** confirm borrower-selected start/end dates versus owner-defined fixed `lending_days`. Recommended: borrower requests start/end within an owner maximum; owner accepts that exact period.
+4. **Borrowing period:** resolved for Phase 2 — borrower-selected start/end dates must fit the owner's maximum `lending_days`; acceptance preserves the exact period.
 5. **Location/handover:** confirm manual locality/coordinates and default radius. Recommended: store coordinates privately, expose only rounded distance/locality, and keep address/contact exchange outside the public discovery API.
 6. **Repository:** confirm whether `.git` metadata is missing accidentally or this folder is an exported snapshot.
 
@@ -166,17 +170,23 @@ All specified notes, diagrams, companion, recall, profiles, follows, activity an
 | 2026-12-25 | Local migrated-DB smoke test on port 8001 | Pass | Health, DB health and public catalog 200; protected copies endpoint 401 without token. |
 | 2026-12-25 | `python -m compileall -q app tests`; `pip check` | Pass | Compilation clean; no broken requirements. |
 | 2026-12-25 | Frontend lint/build after Phase 1 | Pass with existing warning | Lint exit 0 with prior effect warning; Vite production build passed. |
+| 2026-12-25 | Apply `003_p2p_lifecycle.sql`, `004_p2p_integrity_guards.sql` to existing DB | Pass | Users 6, books 5, copies 7, transactions 1, user-book 1, images 0 before and after. |
+| 2026-12-25 | `python -m pytest -q -W error` after Phase 2 | Pass | 8 tests passed against an isolated PostgreSQL database. |
+| 2026-12-25 | Complete free two-user lifecycle | Pass | Request dates → ready → handover → active → return request → returned; dashboards and availability verified. |
+| 2026-12-25 | Concurrent acceptance and DB transition guards | Pass | Exactly one of two acceptances succeeded; direct `REQUESTED → ACTIVE` SQL was rejected. |
+| 2026-12-25 | Phase 2 compile, `pip check`, migration replay, OpenAPI inspection | Pass | No broken dependencies; migration replay idempotent; all 15 Phase 2 paths documented except compatibility alias. |
+| 2026-12-25 | Frontend lint/build after Phase 2 | Pass with existing warning | No frontend changes; existing `react(set-state-in-effect)` warning remains; production build passed. |
 
 No successful mutation was attempted during this audit, so the existing database contents were preserved. Browser-level interaction and a complete two-user journey were not possible because the required UI and secure lifecycle do not exist.
 
 ## 9. Session handoff
 
-- **Last completed task:** Day 1 Phase 1 — migrations, authentication, server-derived identity, lifecycle defect fixes and isolated API tests.
-- **Key files changed:** Backend migrations/runner, auth router/security/schemas, protected book/copy/borrow routes, tests, dependencies and this progress record.
-- **Database changes:** Added `schema_migrations`, nullable `users.email`/`password_hash`, constraints and email index. No existing rows changed or removed.
-- **Verified working:** Fresh migration, migration replay, registration/login/JWT, protected ownership, catalog reads, copy creation/filtering and request through return receipt.
-- **Known limitation:** Existing legacy users have no credentials and need a later account-claim/reset path if they must log in. The current frontend has not yet been connected to authentication, as required by the Phase 1 scope boundary.
-- **Next recommended action:** Stop after Phase 1; on approval, begin Phase 2 with authenticated frontend integration and the complete free-borrowing UX.
+- **Last completed task:** Day 1 Phase 2 — copy management, explicit copy/loan states, full free lifecycle, concurrency guards and dashboard APIs.
+- **Key files changed:** Additive lifecycle/integrity migrations; copy, borrowing and dashboard routers/schemas; isolated API tests; this progress record.
+- **Database changes:** Added copy state, requested period and payment status; added checks, partial unique index and transition triggers. No rows were added or removed and all application-table counts are unchanged.
+- **Verified working:** Copy list/edit/unlist, nearby filters, request period, accept/reject/cancel, free handover, return initiation/receipt, dashboards/history, unauthorized/invalid/duplicate/concurrent paths, paid handover block and restored availability.
+- **Known limitations:** No payment provider or server verification endpoint; paid loans intentionally stop at `ACCEPTED/PENDING`. Existing legacy users still need account claim/reset. Frontend remains unauthenticated and hard-coded.
+- **Next recommended action:** Stop after Phase 2; obtain approval before frontend integration or payment-provider work, and do not push/merge this branch without approval.
 
 ## 10. Milestone history
 
@@ -185,3 +195,4 @@ No successful mutation was attempted during this audit, so the existing database
 | 2026-12-25 | Documentation setup | Initial progress template created; application status not verified | — |
 | 2026-12-25 | Repository baseline audit | Verified runnable read slice, live schema and build; recorded critical Day 1 gaps and implementation order | Unavailable (not a Git worktree) |
 | 2026-12-25 | Day 1 Phase 1 | Reproducible migrations, JWT authentication, authorized lifecycle fixes and isolated API tests completed | Local milestone commit on `feature/p2p-borrowing` |
+| 2026-12-25 | Day 1 Phase 2 | Copy management, complete free lifecycle, concurrency/database guards and dashboard APIs verified | Local milestone commit on `feature/p2p-borrowing` |
