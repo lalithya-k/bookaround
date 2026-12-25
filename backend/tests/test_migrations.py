@@ -13,6 +13,7 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
                 "002_user_auth.sql",
                 "003_p2p_lifecycle.sql",
                 "004_p2p_integrity_guards.sql",
+                "005_razorpay_payments.sql",
             ]
 
             cursor.execute(
@@ -48,3 +49,15 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
                 """
             )
             assert cursor.fetchone() is not None
+
+            cursor.execute(
+                """
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'public' AND table_name IN (
+                    'payment_transaction', 'razorpay_webhook_event', 'lender_earning'
+                )
+                """
+            )
+            assert {row[0] for row in cursor.fetchall()} == {
+                "payment_transaction", "razorpay_webhook_event", "lender_earning"
+            }

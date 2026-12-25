@@ -6,6 +6,11 @@ from psycopg.errors import UniqueViolation
 from app.database import get_connection
 from app.schemas.borrow import BorrowRequestCreate, BorrowResponse
 from app.security import CurrentUser
+from app.services.razorpay import (
+    RazorpayAPIError,
+    RazorpayConfigurationError,
+    RazorpayService,
+)
 
 
 router = APIRouter(prefix="/borrows", tags=["borrows"])
@@ -46,6 +51,71 @@ def lock_copy_then_loan(cursor, loan_id: int):
         (loan_id,),
     )
     return copy, cursor.fetchone()
+
+
+def _cancel_paid_loan(cursor, loan_id: int, borrow) -> str:
+    """Cancel or refund the provider transaction while the loan row is locked."""
+    cursor.execute(
+        """
+        SELECT payment_transaction_id, provider_payment_id, amount_subunits, status
+        FROM payment_transaction WHERE loan_id = %s FOR UPDATE
+        """,
+        (loan_id,),
+    )
+    payment = cursor.fetchone()
+    if payment is None:
+        return "CANCELLED"
+
+    payment_id, provider_payment_id, amount_subunits, payment_status = payment
+    if payment_status in {"CAPTURED", "REFUND_FAILED"}:
+        if not provider_payment_id:
+            raise HTTPException(status_code=409, detail="Captured payment identifier is missing")
+        service = RazorpayService()
+        try:
+            refund = service.refund_payment(
+                provider_payment_id, amount=amount_subunits, loan_id=loan_id
+            )
+        except RazorpayConfigurationError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except RazorpayAPIError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        if not isinstance(refund.get("id"), str) or refund.get("status") not in {
+            "pending", "processed",
+        }:
+            raise HTTPException(status_code=502, detail="Razorpay returned an invalid refund")
+        loan_payment_status = (
+            "REFUNDED" if refund["status"] == "processed" else "REFUND_PENDING"
+        )
+        cursor.execute(
+            """
+            UPDATE payment_transaction
+            SET provider_refund_id = %s, status = %s, updated_at = CURRENT_TIMESTAMP,
+                refunded_at = CASE WHEN %s = 'REFUNDED' THEN CURRENT_TIMESTAMP ELSE refunded_at END
+            WHERE payment_transaction_id = %s
+            """,
+            (refund["id"], loan_payment_status, loan_payment_status, payment_id),
+        )
+        cursor.execute(
+            """
+            UPDATE lender_earning
+            SET status = 'REVERSED', reversed_at = COALESCE(reversed_at, CURRENT_TIMESTAMP)
+            WHERE loan_id = %s AND status <> 'REVERSED'
+            """,
+            (loan_id,),
+        )
+        return loan_payment_status
+    if payment_status in {"REFUND_PENDING", "REFUNDED"}:
+        return payment_status
+
+    cursor.execute(
+        """
+        UPDATE payment_transaction
+        SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
+        WHERE payment_transaction_id = %s
+        """,
+        (payment_id,),
+    )
+    return "CANCELLED"
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=BorrowResponse)
@@ -163,9 +233,15 @@ def cancel_borrow(loan_id: int, current_user: CurrentUser):
                 raise HTTPException(status_code=403, detail="Only the borrower or copy owner can cancel this request")
             if borrow[3] not in {"REQUESTED", "ACCEPTED", "READY_FOR_HANDOVER"}:
                 raise HTTPException(status_code=409, detail="This loan can no longer be cancelled")
+            payment_status = borrow[8]
+            if borrow[4] > 0:
+                payment_status = _cancel_paid_loan(cursor, loan_id, borrow)
             cursor.execute(
-                f"UPDATE borrow_transaction SET status = 'CANCELLED' WHERE loan_id = %s RETURNING {BORROW_COLUMNS}",
-                (loan_id,),
+                f"""
+                UPDATE borrow_transaction SET status = 'CANCELLED', payment_status = %s
+                WHERE loan_id = %s RETURNING {BORROW_COLUMNS}
+                """,
+                (payment_status, loan_id),
             )
             response = borrow_response(cursor.fetchone())
             if copy[2] == "RESERVED":
@@ -249,5 +325,13 @@ def confirm_return(loan_id: int, current_user: CurrentUser):
             cursor.execute(
                 "UPDATE physical_copy SET status = 'AVAILABLE', available = TRUE WHERE copy_id = %s",
                 (copy[0],),
+            )
+            cursor.execute(
+                """
+                UPDATE lender_earning
+                SET status = 'AVAILABLE', available_at = COALESCE(available_at, CURRENT_TIMESTAMP)
+                WHERE loan_id = %s AND status = 'PENDING'
+                """,
+                (loan_id,),
             )
     return response

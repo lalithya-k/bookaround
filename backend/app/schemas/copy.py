@@ -20,7 +20,7 @@ class PhysicalCopyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     book_id: int 
-    fee: Decimal = Field(ge=0)
+    fee: Decimal = Field(ge=0, decimal_places=2)
     condition: BookCondition
     lending_days: int = Field(default=14, gt=0)
 
@@ -28,7 +28,7 @@ class PhysicalCopyCreate(BaseModel):
 class PhysicalCopyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    fee: Decimal | None = Field(default=None, ge=0)
+    fee: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     condition: BookCondition | None = None
     lending_days: int | None = Field(default=None, gt=0)
 

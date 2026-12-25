@@ -16,6 +16,26 @@ const futureDate = (days) => {
   return value.toISOString().slice(0, 10);
 };
 
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  const existing = document.querySelector('script[data-bookaround-razorpay]');
+  if (existing) {
+    return new Promise((resolve, reject) => {
+      existing.addEventListener("load", resolve, { once: true });
+      existing.addEventListener("error", () => reject(new Error("Unable to load Razorpay Checkout.")), { once: true });
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.bookaroundRazorpay = "true";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Unable to load Razorpay Checkout."));
+    document.head.appendChild(script);
+  });
+}
+
 function pathFromHash() {
   return window.location.hash.replace(/^#/, "") || "/home";
 }
@@ -408,14 +428,15 @@ function LendPage({ token }) {
       <div className="segmented"><button type="button" className={mode === "existing" ? "is-active" : ""} onClick={() => setMode("existing")}>Choose from catalog</button><button type="button" className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>Add a new book</button></div>
       {mode === "existing" ? <label>Book<select required value={form.bookId} onChange={change("bookId")}><option value="">Select a book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label> : <div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div>}
       <hr /><div className="form-grid"><label>Condition<select value={form.condition} onChange={change("condition")}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><label>Rental fee (₹)<input required min="0" step="0.01" type="number" value={form.fee} onChange={change("fee")} /></label><label>Maximum lending days<input required min="1" type="number" value={form.lendingDays} onChange={change("lendingDays")} /></label></div>
-      <div className="form-note"><strong>Free loans are ready immediately after acceptance.</strong><span>Paid listings remain payment-pending until a verified payment integration is added.</span></div>
+      <div className="form-note"><strong>Free loans are ready immediately after acceptance.</strong><span>Paid loans use secure Razorpay test-mode Checkout after the owner accepts.</span></div>
       <Button disabled={busy}>{busy ? "Listing…" : "List this copy"}</Button>
     </form>
   </section>;
 }
 
-function LoanCard({ loan, role, onAction, busy }) {
+function LoanCard({ loan, role, onAction, onPay, busy }) {
   const actions = [];
+  if (role === "borrowing" && loan.status === "ACCEPTED" && Number(loan.fee_charged) > 0) actions.push([loan.payment_status === "FAILED" ? "Retry payment" : "Pay securely", "pay", "primary"]);
   if (role === "borrowing" && ["REQUESTED", "ACCEPTED", "READY_FOR_HANDOVER"].includes(loan.status)) actions.push(["Cancel request", "cancel", "ghost"]);
   if (role === "borrowing" && loan.status === "ACTIVE") actions.push(["Start return", "return-request", "primary"]);
   if (role === "lending" && loan.status === "REQUESTED") actions.push(["Reject", "reject", "ghost"], ["Accept", "accept", "primary"]);
@@ -423,7 +444,11 @@ function LoanCard({ loan, role, onAction, busy }) {
   if (role === "lending" && loan.status === "ACCEPTED") actions.push(["Cancel", "cancel", "ghost"]);
   if (role === "lending" && loan.status === "RETURN_REQUESTED") actions.push(["Confirm receipt", "return", "primary"]);
   const person = role === "lending" ? loan.borrower : loan.owner;
-  return <article className="loan-card"><BookCover title={loan.title} compact /><div className="loan-card__content"><div className="loan-card__top"><StatusPill status={loan.status} /><small>#{loan.loan_id}</small></div><h3>{loan.title}</h3><p>{role === "lending" ? "Borrower" : "Owner"}: <strong>{person.name}</strong> · @{person.username}</p><div className="loan-card__dates"><span>{formatDate(loan.requested_start_date)}</span><i>→</i><span>{formatDate(loan.requested_end_date)}</span><strong>{formatFee(loan.fee_charged)}</strong></div>{loan.status === "ACCEPTED" && <p className="payment-note">Waiting for verified payment. Handover is disabled.</p>}<div className="loan-card__actions">{actions.map(([label, action, variant]) => <Button key={action} variant={variant} disabled={busy === loan.loan_id} onClick={() => onAction(loan.loan_id, action)}>{busy === loan.loan_id ? "Updating…" : label}</Button>)}</div></div></article>;
+  return <article className="loan-card"><BookCover title={loan.title} compact /><div className="loan-card__content"><div className="loan-card__top"><StatusPill status={loan.status} /><small>#{loan.loan_id}</small></div><h3>{loan.title}</h3><p>{role === "lending" ? "Borrower" : "Owner"}: <strong>{person.name}</strong> · @{person.username}</p><div className="loan-card__dates"><span>{formatDate(loan.requested_start_date)}</span><i>→</i><span>{formatDate(loan.requested_end_date)}</span><strong>{formatFee(loan.fee_charged)}</strong></div>{loan.status === "ACCEPTED" && <p className="payment-note">{role === "borrowing" ? `Payment: ${loan.payment_status.replaceAll("_", " ").toLowerCase()}.` : "Waiting for verified payment. Handover is disabled."}</p>}<div className="loan-card__actions">{actions.map(([label, action, variant]) => <Button key={action} variant={variant} disabled={busy === loan.loan_id} onClick={() => action === "pay" ? onPay(loan) : onAction(loan.loan_id, action)}>{busy === loan.loan_id ? "Updating…" : label}</Button>)}</div></div></article>;
+}
+
+function MoneyRecord({ record, earning = false }) {
+  return <article className="money-record"><div><span className="eyebrow">{earning ? "Lender earning" : record.role}</span><h3>{record.title}</h3><p>Loan #{record.loan_id} · {formatDate(record.created_at)}</p></div><div className="money-record__amount"><strong>₹{(record.amount_subunits / 100).toFixed(2)}</strong><StatusPill status={record.status} /></div></article>;
 }
 
 function OwnedCopies({ token }) {
@@ -443,31 +468,66 @@ function OwnedCopies({ token }) {
 
 function LibraryPage({ token }) {
   const [tab, setTab] = useState("borrowing");
-  const [data, setData] = useState({ incoming: [], outgoing: [], active: { borrowing: [], lending: [] }, history: { borrowing: [], lending: [] } });
+  const [data, setData] = useState({ incoming: [], outgoing: [], active: { borrowing: [], lending: [] }, history: { borrowing: [], lending: [] }, payments: [], earnings: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState({ type: "", text: "" });
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [incoming, outgoing, active, history] = await Promise.all([
+      const [incoming, outgoing, active, history, payments, earnings] = await Promise.all([
         api("/dashboard/requests/incoming", { token }), api("/dashboard/requests/outgoing", { token }),
         api("/dashboard/loans/active", { token }), api("/dashboard/loans/history", { token }),
+        api("/payments/history", { token }), api("/payments/earnings", { token }),
       ]);
-      setData({ incoming, outgoing, active, history });
+      setData({ incoming, outgoing, active, history, payments, earnings });
     } catch (error) { setMessage({ type: "error", text: error.message }); }
     finally { setLoading(false); }
   }, [token]);
   useEffect(() => { load(); }, [load]);
   const act = async (loanId, action) => { setBusy(loanId); setMessage({ type: "", text: "" }); try { await api(`/borrows/${loanId}/${action}`, { method: "POST", token }); setMessage({ type: "success", text: "Loan updated successfully." }); await load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(null); } };
+  const pay = async (loan) => {
+    setBusy(loan.loan_id); setMessage({ type: "", text: "" });
+    try {
+      const order = await api(`/payments/loans/${loan.loan_id}/order`, { method: "POST", token });
+      await loadRazorpayCheckout();
+      await new Promise((resolve, reject) => {
+        let completed = false;
+        const checkout = new window.Razorpay({
+          key: order.key_id, amount: order.amount, currency: order.currency,
+          name: "bookaround", description: `Borrow ${loan.title}`, order_id: order.order_id,
+          handler: async (result) => {
+            try {
+              await api(`/payments/loans/${loan.loan_id}/verify`, {
+                method: "POST", token,
+                body: {
+                  razorpay_order_id: result.razorpay_order_id,
+                  razorpay_payment_id: result.razorpay_payment_id,
+                  razorpay_signature: result.razorpay_signature,
+                },
+              });
+              completed = true; resolve();
+            } catch (error) { reject(error); }
+          },
+          modal: { ondismiss: () => { if (!completed) reject(new Error("Payment was not completed. You can retry when ready.")); } },
+          theme: { color: "#6d315f" },
+        });
+        checkout.on("payment.failed", (result) => reject(new Error(result.error?.description || "Payment failed. Please retry.")));
+        checkout.open();
+      });
+      setMessage({ type: "success", text: "Payment verified. Your book is ready for handover." });
+      await load();
+    } catch (error) { setMessage({ type: "error", text: error.message }); }
+    finally { setBusy(null); }
+  };
   const borrowing = [...data.outgoing, ...data.active.borrowing];
   const lending = [...data.incoming, ...data.active.lending];
   const history = [...data.history.borrowing.map((loan) => ({ ...loan, viewRole: "borrowing" })), ...data.history.lending.map((loan) => ({ ...loan, viewRole: "lending" }))].sort((a, b) => new Date(b.requested_at) - new Date(a.requested_at));
-  const current = tab === "borrowing" ? borrowing : tab === "lending" ? lending : history;
+  const current = tab === "borrowing" ? borrowing : tab === "lending" ? lending : tab === "history" ? history : tab === "payments" ? data.payments : data.earnings;
   return <section className="content-section"><PageHeader eyebrow="Your reading loop" title="My Library" description="Manage borrowing, lending and completed transactions in one place." action={<Button onClick={() => go("/lend")}><Icon name="plus" size={17} /> List a book</Button>} />
-    <div className="library-tabs">{[["borrowing", "Borrowing", borrowing.length], ["lending", "Lending", lending.length], ["copies", "My copies", null], ["history", "History", history.length]].map(([id, label, count]) => <button key={id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}{count !== null && <span>{count}</span>}</button>)}</div>
+    <div className="library-tabs">{[["borrowing", "Borrowing", borrowing.length], ["lending", "Lending", lending.length], ["copies", "My copies", null], ["history", "History", history.length], ["payments", "Payments", data.payments.length], ["earnings", "Earnings", data.earnings.length]].map(([id, label, count]) => <button key={id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}{count !== null && <span>{count}</span>}</button>)}</div>
     <Alert type={message.type}>{message.text}</Alert>
-    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating your library…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Completed and cancelled transactions will appear here."} /> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} busy={busy} />)}</div>}
+    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating your library…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} busy={busy} />)}</div>}
   </section>;
 }
 

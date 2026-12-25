@@ -20,8 +20,13 @@ class BorrowStatus(str, Enum):
 class PaymentStatus(str, Enum):
     NOT_REQUIRED = "NOT_REQUIRED"
     PENDING = "PENDING"
+    ORDER_CREATED = "ORDER_CREATED"
     VERIFIED = "VERIFIED"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    REFUND_PENDING = "REFUND_PENDING"
+    REFUNDED = "REFUNDED"
+    REFUND_FAILED = "REFUND_FAILED"
 
 
 class BorrowRequestCreate(BaseModel):

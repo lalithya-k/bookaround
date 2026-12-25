@@ -57,6 +57,15 @@ const STATUS_LABELS = {
   RESERVED: "Reserved",
   BORROWED: "Borrowed",
   UNLISTED: "Unlisted",
+  ORDER_CREATED: "Order created",
+  FAILED: "Failed",
+  CAPTURED: "Paid",
+  REFUND_PENDING: "Refund pending",
+  REFUNDED: "Refunded",
+  REFUND_FAILED: "Refund failed",
+  PENDING: "Pending",
+  VERIFIED: "Verified",
+  REVERSED: "Reversed",
 };
 
 export function StatusPill({ status }) {
@@ -88,5 +97,6 @@ export function formatFee(value) {
 
 export function formatDate(value) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${value}T00:00:00`));
+  const timestamp = String(value).includes("T") ? value : `${value}T00:00:00`;
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(timestamp));
 }
