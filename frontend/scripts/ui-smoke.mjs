@@ -1,0 +1,223 @@
+const browserUrl = process.env.BOOKAROUND_BROWSER_URL || "http://127.0.0.1:9222";
+const appUrl = process.env.BOOKAROUND_APP_URL || "http://127.0.0.1:5173";
+const suffix = Date.now().toString(36);
+const ownerEmail = `ui-owner-${suffix}@example.com`;
+const borrowerEmail = `ui-borrower-${suffix}@example.com`;
+const password = "bookaround-ui-test-password";
+const title = `UI Journey ${suffix}`;
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function createPage() {
+  const response = await fetch(`${browserUrl}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" });
+  if (!response.ok) throw new Error(`Unable to create browser page: ${response.status}`);
+  return response.json();
+}
+
+class Devtools {
+  constructor(url) {
+    this.socket = new WebSocket(url);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.ready = new Promise((resolve, reject) => {
+      this.socket.addEventListener("open", resolve);
+      this.socket.addEventListener("error", reject);
+    });
+    this.socket.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data.toString());
+      if (!message.id) return;
+      const pending = this.pending.get(message.id);
+      if (!pending) return;
+      this.pending.delete(message.id);
+      if (message.error) pending.reject(new Error(message.error.message));
+      else pending.resolve(message.result);
+    });
+  }
+
+  async send(method, params = {}) {
+    await this.ready;
+    const id = this.nextId++;
+    const promise = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    this.socket.send(JSON.stringify({ id, method, params }));
+    return promise;
+  }
+
+  async evaluate(expression) {
+    const result = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+    return result.result.value;
+  }
+
+  close() { this.socket.close(); }
+}
+
+async function waitFor(devtools, expression, message, timeout = 12000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (await devtools.evaluate(expression)) return;
+    await delay(120);
+  }
+  const body = await devtools.evaluate(`document.body.innerText.slice(0, 1200)`);
+  throw new Error(`Timed out: ${message}\nVisible page:\n${body}`);
+}
+
+const quoted = (value) => JSON.stringify(value);
+
+async function clickText(devtools, text) {
+  const found = await devtools.evaluate(`(() => {
+    const text = ${quoted(text)};
+    const element = [...document.querySelectorAll('button, a')]
+      .find((item) => item.textContent.trim() === text || item.textContent.includes(text));
+    if (!element) return false;
+    element.click();
+    return true;
+  })()`);
+  if (!found) throw new Error(`Control not found: ${text}`);
+}
+
+async function setField(devtools, label, value) {
+  const changed = await devtools.evaluate(`(() => {
+    const labelText = ${quoted(label)};
+    const value = ${quoted(String(value))};
+    const wrapper = [...document.querySelectorAll('label')]
+      .find((item) => item.childNodes[0]?.textContent.trim().startsWith(labelText));
+    const input = wrapper?.querySelector('input, select');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(input.constructor.prototype, 'value').set;
+    setter.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  if (!changed) throw new Error(`Field not found: ${label}`);
+}
+
+async function route(devtools, path) {
+  await devtools.evaluate(`window.location.hash = ${quoted(path)}`);
+  await delay(100);
+}
+
+async function register(devtools, { name, username, email }) {
+  const opened = await devtools.evaluate(`(() => { const button = document.querySelector('.auth-tabs button:nth-child(2)'); if (!button) return false; button.click(); return true; })()`);
+  if (!opened) throw new Error("Registration tab not found");
+  await waitFor(devtools, `!![...document.querySelectorAll('label')].find(x => x.textContent.includes('Full name'))`, "registration form");
+  await setField(devtools, "Full name", name);
+  await setField(devtools, "Username", username);
+  await setField(devtools, "Email address", email);
+  await setField(devtools, "Password", password);
+  await setField(devtools, "Latitude", "12.9716");
+  await setField(devtools, "Longitude", "77.5946");
+  await clickText(devtools, "Create my account");
+  await waitFor(devtools, `!!document.querySelector('.hero')`, `${name} registration and login`);
+}
+
+async function login(devtools, email) {
+  await waitFor(devtools, `document.body.textContent.includes('Welcome back')`, "login screen");
+  await setField(devtools, "Email address", email);
+  await setField(devtools, "Password", password);
+  await clickText(devtools, "Sign in to bookaround");
+  await waitFor(devtools, `!!document.querySelector('.hero')`, `login for ${email}`);
+}
+
+async function logout(devtools) {
+  const clicked = await devtools.evaluate(`(() => { const button = document.querySelector('button[title="Sign out"]'); if (!button) return false; button.click(); return true; })()`);
+  if (!clicked) throw new Error("Sign out control not found");
+  await waitFor(devtools, `document.body.textContent.includes('Welcome back')`, "logout");
+}
+
+async function openBook(devtools) {
+  await route(devtools, "/home");
+  await waitFor(devtools, `[...document.querySelectorAll('.catalog-card h3')].some(x => x.textContent === ${quoted(title)})`, "listed book in catalog");
+  const opened = await devtools.evaluate(`(() => {
+    const card = [...document.querySelectorAll('.catalog-card')].find(x => x.querySelector('h3')?.textContent === ${quoted(title)});
+    if (!card) return false;
+    card.querySelector('button').click();
+    return true;
+  })()`);
+  if (!opened) throw new Error("Could not open listed book");
+  await waitFor(devtools, `document.querySelector('.book-detail-head h1')?.textContent === ${quoted(title)} && !!document.querySelector('.copy-card')`, "available copy details");
+}
+
+async function requestBook(devtools) {
+  await clickText(devtools, "Request");
+  await waitFor(devtools, `document.body.textContent.includes('Choose your reading dates')`, "borrow date dialog");
+  await clickText(devtools, "Send request");
+  await waitFor(devtools, `document.body.textContent.includes('Track it in My Library')`, "request success");
+}
+
+async function libraryAction(devtools, tab, action, expectedStatus) {
+  await route(devtools, "/library");
+  await waitFor(devtools, `document.body.textContent.includes('My Library')`, "library page");
+  if (tab) await clickText(devtools, tab);
+  await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, `${tab} loan card`);
+  await clickText(devtools, action);
+  await waitFor(devtools, `document.body.textContent.includes('Loan updated successfully.')`, `${action} success`);
+  if (expectedStatus) await waitFor(devtools, `document.body.textContent.includes(${quoted(expectedStatus)})`, `${expectedStatus} status`);
+}
+
+async function main() {
+  const page = await createPage();
+  const devtools = new Devtools(page.webSocketDebuggerUrl);
+  try {
+    await devtools.send("Runtime.enable");
+    await waitFor(devtools, `document.body.textContent.includes('Join bookaround') || document.body.textContent.includes('Welcome back')`, "bookaround auth page");
+
+    await register(devtools, { name: "UI Owner", username: `ui_owner_${suffix}`, email: ownerEmail });
+    await route(devtools, "/lend");
+    await waitFor(devtools, `document.body.textContent.includes('List a book')`, "lending form");
+    await clickText(devtools, "Add a new book");
+    await setField(devtools, "Title", title);
+    await setField(devtools, "Author", "bookaround test reader");
+    await setField(devtools, "ISBN", `9781${Date.now().toString().slice(-9)}`);
+    await setField(devtools, "Rental fee", "0");
+    await setField(devtools, "Maximum lending days", "14");
+    await clickText(devtools, "List this copy");
+    await waitFor(devtools, `document.body.textContent.includes('now listed on bookaround')`, "copy listing");
+    await logout(devtools);
+
+    await register(devtools, { name: "UI Borrower", username: `ui_borrower_${suffix}`, email: borrowerEmail });
+    await openBook(devtools);
+    await requestBook(devtools);
+    await libraryAction(devtools, "Borrowing", "Cancel request", null);
+    await openBook(devtools);
+    await requestBook(devtools);
+    await logout(devtools);
+
+    await login(devtools, ownerEmail);
+    await libraryAction(devtools, "Lending", "Accept", "Ready for handover");
+    await clickText(devtools, "Confirm handover");
+    await waitFor(devtools, `document.body.textContent.includes('Loan updated successfully.') && document.body.textContent.includes('Active')`, "handover activation");
+    await logout(devtools);
+
+    await login(devtools, borrowerEmail);
+    await libraryAction(devtools, "Borrowing", "Start return", "Return requested");
+    await logout(devtools);
+
+    await login(devtools, ownerEmail);
+    await libraryAction(devtools, "Lending", "Confirm receipt", null);
+    await clickText(devtools, "History");
+    await waitFor(devtools, `[...document.querySelectorAll('.loan-card')].some(x => x.textContent.includes(${quoted(title)}) && x.textContent.includes('Returned'))`, "returned history");
+    await logout(devtools);
+
+    await login(devtools, borrowerEmail);
+    await openBook(devtools);
+    await waitFor(devtools, `document.body.textContent.includes('Available copies') && !!document.querySelector('.copy-card')`, "availability restoration");
+
+    console.log(JSON.stringify({
+      result: "pass",
+      journey: ["register", "list", "request", "cancel", "request-again", "accept", "handover", "return-request", "receipt", "history", "availability-restored"],
+      title,
+    }));
+  } finally {
+    devtools.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error.stack || error.message);
+  process.exitCode = 1;
+});
