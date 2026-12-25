@@ -1,0 +1,37 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.routers import users, books, copies, borrows
+
+from app.database import get_connection
+
+app = FastAPI(title="BookAround API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(users.router)
+app.include_router(books.router)
+app.include_router(copies.router)
+app.include_router(borrows.router)
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
+
+
+@app.get("/db-health")
+def database_health_check():
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            result = cursor.fetchone()
+
+    return {
+        "status": "ok",
+        "database": result[0]
+    }

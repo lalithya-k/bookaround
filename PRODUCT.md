@@ -1,0 +1,112 @@
+# BookAround — Product Requirements
+
+## 1. Vision
+BookAround is an AI-powered social reading platform that helps people discover, access, read, connect and retain knowledge from books.
+
+**Discover more. Read more. Remember more.**
+
+The Sarvam AI hackathon track is Read More Books and Memorize. The product supports the full reading journey through four connected pillars: P2P borrowing, intelligent discovery, community and memorization.
+
+## 2. Delivery scope
+Deliver a functional MVP in three implementation days, followed by two days of refinement. P0 means required for the intended MVP; P1 means stretch scope; P2 means deferred. If P0 scope exceeds available time, raise the tradeoff with the product owner rather than silently dropping features. Preserve existing working functionality.
+
+## 3. P2P borrowing and lending
+
+### P0
+- List, edit and manage physical book copies with condition, location, rental fee and availability.
+- Discover nearby copies with distance and availability; do not expose private residential addresses publicly.
+- Request to borrow a copy for an agreed period; owner accepts or rejects.
+- Integrate a payment provider for paid borrowing; support free borrowing without payment.
+- Confirm handover, track active loans and due dates, initiate returns and confirm receipt.
+- Show incoming/outgoing requests, active loans and borrowing/lending history.
+- Prevent self-borrowing, unauthorized transitions and overlapping accepted loans for the same copy.
+
+### Lifecycle
+Discover → Request → Accept/reject → Payment if applicable → Handover confirmation → Active loan → Return requested → Return confirmed → Available again.
+Handle cancellation and payment failure without incorrectly marking a loan active. Keep payment and loan status consistent; payment success must be verified server-side.
+
+### P1
+Waitlists and overdue reminders.
+
+### Acceptance criteria
+Two distinct users can list, locate, request, accept, pay (test mode acceptable if approved), hand over and return a copy. Both dashboards reflect the correct state; availability is restored only after return confirmation. Free borrowing and failed payments are handled correctly.
+
+## 4. Intelligent discovery
+
+### P0
+- Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
+- Provide a Netflix-style personalized feed with book carousels: based on interests, because you liked, similar to previous reads, available nearby, and popular among followed readers where data exists.
+- Support semantic natural-language search across available catalog metadata.
+- Provide AI recommendations with meaningful explanations and links to real catalog entries.
+- Provide a conversational 'What should I read?' experience using mood, interests, goals and preferences.
+- Book detail pages show metadata, ratings/reviews and nearby available copies.
+- Maintain Want to Read, Reading and Completed shelves.
+
+### P1
+Evolving recommendations from reading history and voice-based discovery using Sarvam.
+
+### Acceptance criteria
+A new reader can select preferences, see a relevant feed, search by meaning, ask for a recommendation and open a real book detail page with nearby copies when available. Handle cold starts and empty results without inventing availability.
+
+## 5. Community
+
+### P0
+- Reader profiles, public reading shelves, follow/unfollow, followers and following.
+- Reading activity feed from followed readers: started/completed books, reading-list additions and published reviews, subject to visibility preferences.
+- Book ratings and reviews; readers can edit/delete their own contributions.
+
+### P1
+Discover similar readers; likes and comments on activity.
+
+### P2
+Book discussion groups and private messaging.
+
+### Acceptance criteria
+A reader can follow another reader, see permitted reading activity and publish a rating/review visible on the relevant book page. Private notes and private activity must not leak into the public feed.
+
+## 6. Memorization and AI reading companion
+
+### P0
+- Create, edit, delete and organize private notes associated with books, optionally by chapter/topic.
+- Generate mind maps and flowcharts from selected notes using AI; render structured diagrams and allow regeneration.
+- Provide a book-specific AI reading companion grounded in the reader's notes and supplied excerpts.
+- Generate active-recall questions, accept typed answers and provide grounded feedback on missed concepts.
+
+### P1
+Flashcards, simple spaced repetition, revision reminders and voice-based recall using Sarvam.
+
+### P2
+Manual drag-and-drop diagram editing.
+
+### Acceptance criteria
+A reader can save notes, generate a useful diagram, answer recall questions and receive feedback grounded in the notes. Notes persist across sessions. Missing context is acknowledged rather than fabricated. Diagrams and questions handle invalid AI responses gracefully.
+
+## 7. Shared product experience
+- One account and coherent navigation across discovery, borrowing, community and reading workspace.
+- Reuse the same canonical book identity across listings, shelves, reviews and notes.
+- Provide loading, empty, error and success states; usable responsive interface.
+- Authentication and ownership checks for private data and mutations.
+- Seed realistic demo data and provide a reproducible end-to-end demo without misrepresenting sample data as real.
+
+## 8. Sarvam AI integration
+Use Sarvam LLM meaningfully for discovery and knowledge retention, including recommendations, grounded reading assistance, diagrams and recall. Speech-to-text for discovery or recall is a stretch goal; text-to-speech is optional. Use official documentation, validate structured output and handle failures. Never let AI invent catalog availability, execute payments or bypass authorization. Do not claim access to full book text without a legitimate supplied source.
+
+## 9. Proposed implementation sequence
+- Day 1: P2P borrowing and lending end-to-end.
+- Day 2: Intelligent discovery end-to-end.
+- Day 3: Community and memorization end-to-end; prioritize the reading companion and retention experience if time is constrained.
+- Days 4–5: Integration, testing, UX refinement, deployment and submission preparation.
+Detailed tasks belong in PLAN.md.
+
+## 10. Out of scope
+Complex payment settlement, delivery logistics, crowdsourced pickup/route matching, real-time messaging, custom ML training, complex multi-agent architecture and full diagram editing are not required for the hackathon MVP.
+
+## 11. Open product decisions
+- Payment provider, test versus live mode, refund/cancellation policy, deposits and lender settlement model.
+- Location input, nearby radius and handover coordination mechanism.
+- Book metadata/catalog source and semantic retrieval approach, subject to repository audit.
+- Authentication and privacy defaults, based on existing implementation.
+- Exact onboarding selection count and rating scale.
+- Whether P1 voice recall and spaced repetition can be promoted to P0 after the audit.
+
+These decisions are not finalized. Codex must not silently assume live financial commitments or destructive architectural changes. The product owner approves material scope changes.

@@ -1,0 +1,115 @@
+# BookAround — Implementation Plan
+
+## 1. Delivery contract
+
+Deliver the four pillars defined in PRODUCT.md in three implementation days (December 25–27), then refine and submit December 28–29. Follow AGENTS.md. PRODUCT.md is the source of truth for scope; this document defines sequence and gates. Update PROGRESS.md after each milestone. Do not silently drop P0 requirements. Raise tradeoffs early. The schedule is a target, not a guarantee.
+
+## 2. Starting point (historical, not verified against current checkout)
+
+Earlier project discussions describe FastAPI, psycopg, PostgreSQL and React/Vite; `app/main.py`, `database.py`, `routers/{users,books,copies,borrows}.py`, Pydantic schemas and `utils/distance.py`. Existing work includes POST /users, POST /books (ISBN upsert), POST /copies, GET /books (search/pagination), GET /books/{book_id}, GET /books/{book_id}/copies, borrow request/accept/reject/activate/return logic, CORS and a basic frontend book-list integration. Distance and availability filtering were discussed; verify what actually exists. Do not assume endpoints or migrations work merely because they were discussed.
+
+### First 30–45 minutes — audit and unblock
+- [ ] Inspect repository, Git status, dependency manifests, schema/migrations, routes, frontend pages and environment requirements.
+- [ ] Start database, backend and frontend; exercise existing routes and record baseline failures.
+- [ ] Create/update PROGRESS.md with verified functionality, partial functionality, missing work and blockers.
+- [ ] Identify minimal schema changes and reuse existing book/copy/borrow identities; do not rewrite working code or introduce an ORM solely for convenience.
+- [ ] Confirm payment provider sandbox access, catalog source, Sarvam credentials and documented model capabilities. Request owner decisions only where blocking.
+- [ ] Establish a repeatable local startup and seed process; keep secrets out of Git.
+
+## 3. Day 1 — P2P borrowing (Dec 25)
+
+Timebox: remaining hours today; aim for one working vertical slice first, then close gaps. Do not spend the day redesigning the backend.
+
+### D1.1 — Identity and data integrity
+- [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.
+- [ ] Verify canonical books, physical copies, ownership, condition, rental fee, location, availability and loan dates. Add only necessary migrations, constraints and indexes.
+- [ ] Preserve existing borrow states where possible; explicitly map them to PRODUCT.md lifecycle. Enforce valid transitions and actor permissions.
+- [ ] Prevent concurrent accepted loans for a copy using atomic transactions and database-backed protection. Define reservation release on cancellation/payment failure.
+
+### D1.2 — Listing and nearby discovery
+- [ ] Complete list/edit/manage copy UI and APIs, book search/details and available-copy retrieval.
+- [ ] Support user location with consent or manually selected area, distance calculation, filtering and sorting; avoid exposing exact residential coordinates/addresses publicly.
+- [ ] Show condition, fee, availability and request action. Handle empty catalog and location denial.
+
+### D1.3 — Transaction and payment
+- [ ] Borrower requests a copy and period; owner accepts/rejects; both dashboards reflect status.
+- [ ] Integrate an approved payment provider in sandbox/test mode (pending owner approval). Create payment server-side from stored fee; verify provider signature/status server-side; make callbacks idempotent. Never store card data or trust client success.
+- [ ] Support free borrowing, failed/retried payment and cancellation; document refund/settlement limitations and do not imply real lender payouts if absent.
+- [ ] Confirm handover, active loan and due date, return initiation and owner receipt confirmation; restore availability only after valid return or applicable cancellation.
+- [ ] Show incoming/outgoing requests, active loans and history.
+
+### D1 gate
+Two distinct users complete listing → nearby discovery → request → acceptance → verified test payment (or free path) → handover → return → availability restored. Test rejection, unauthorized access, self-borrow, concurrent acceptance, failed payment and duplicate callback. Run backend tests and frontend build. Commit stable slice and update progress.
+
+## 4. Day 2 — Intelligent discovery (Dec 26)
+
+Suggested allocation: catalog/onboarding 2h; search/feed 3h; assistant 2h; integration/testing 1h. Adjust after audit.
+
+### D2.1 — Catalog and preferences
+- [ ] Select legitimate metadata source or reproducible seed catalog; normalize ISBN/book identity, title, author, description, genres and cover links. Deduplicate and handle missing metadata.
+- [ ] Implement onboarding with genre and book selection, preference persistence and editing; allow cold-start browsing.
+- [ ] Implement Want to Read, Reading and Completed shelves; reuse canonical book IDs and expose shelf actions on book details.
+
+### D2.2 — Semantic search and personalized feed
+- [ ] Choose simplest feasible semantic retrieval based on verified available models/services. Evaluate embeddings plus similarity over catalog metadata; a small catalog can use in-process vector scoring. Add vector infrastructure only if justified. Keyword search may be a fallback, not a substitute mislabeled as semantic search.
+- [ ] Rank catalog books from preferences, selected books and available metadata; provide Netflix-style rows (interests, similar books, nearby, previous reads where available). Add followed-reader popularity after D3 if data exists.
+- [ ] Connect all results to real book detail pages and actual nearby copy availability; never fabricate inventory.
+- [ ] Test paraphrases, mood/theme queries, exact titles, empty results and cold starts.
+
+### D2.3 — Sarvam recommendations
+- [ ] Implement a shared server-side Sarvam client using official docs, environment configuration, timeouts and structured output validation.
+- [ ] Build 'What should I read?' conversational experience using interests, mood, goals and retrieved catalog candidates; provide concise explanations and validated book IDs. Ask clarifying questions when useful.
+- [ ] Handle provider failures and malformed output with explicit fallback/error states; do not expose API keys in frontend.
+
+### D2 gate
+New reader selects preferences, sees relevant feed, searches by meaning, asks for a recommendation, opens a real book and sees actual copies if available, and updates a shelf. Verify persistence and failure states. Run a small recorded evaluation of search and recommendations (at least five varied queries; note relevance and invalid IDs). Commit and update progress.
+
+## 5. Day 3 — Memorization and community (Dec 27)
+
+Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the retention experience before social stretch work.
+
+### D3.1 — Reading workspace and notes
+- [ ] Add book-specific private notes with chapter/topic, create/edit/delete and persistence. Enforce ownership on all endpoints.
+- [ ] Build workspace reachable from book details and reading shelves; allow selecting notes as AI context.
+
+### D3.2 — AI diagrams and reading companion
+- [ ] Generate mind maps and flowcharts from selected notes using Sarvam; validate structured nodes/edges or restricted Mermaid syntax. Render safely (no arbitrary HTML/script/links), support regeneration and handle invalid output.
+- [ ] Build book-specific companion grounded in user notes and supplied excerpts; acknowledge insufficient context and do not claim full-book access.
+- [ ] Generate active-recall questions; accept typed answers; evaluate against supplied notes and explain missed concepts. Treat model feedback as guidance, not infallible grading.
+- [ ] Test useful and empty notes, invalid diagram output, correct/partial/incorrect answers and provider failures. Keep notes private and send only selected context to the AI provider.
+
+### D3.3 — Community
+- [ ] Add reader profiles, public shelves, follow/unfollow, followers/following; prevent duplicate/self follows.
+- [ ] Generate activity from permitted shelf transitions and published reviews; show followed-reader activity with pagination and empty states.
+- [ ] Add ratings/reviews on book details, with edit/delete for owner and rating validation. Respect visibility preferences; never publish private notes.
+- [ ] Connect followed-reader popularity to discovery if meaningful data exists.
+
+### D3 gate
+Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.
+
+## 6. Day 4 — Refinement (Dec 28)
+- [ ] Run full two-user journey across all pillars, including authentication, payments and AI failures.
+- [ ] Check responsive layout, navigation, loading/empty/error/success states, accessibility basics and consistent styling.
+- [ ] Evaluate AI with representative catalog queries, notes, diagrams and recall answers; record actual results and limitations.
+- [ ] Review authorization, SQL parameterization, transaction races, secrets, privacy, CORS and payment verification.
+- [ ] Deploy frontend/backend/database with approved hosting; configure HTTPS, environment variables, migrations and health checks. Verify deployed app, not just localhost.
+- [ ] Fix blockers before optional enhancements. Add P1 only if P0 gates are stable.
+
+## 7. Day 5 — Submission (Dec 29)
+- [ ] Prepare reproducible demo data: two readers, books, nearby copies, shelves, reviews and sample notes. Label sample data and sandbox payments.
+- [ ] Rehearse demo: onboarding → semantic discovery → recommendation → nearby borrow/payment → reading workspace → diagram → recall feedback → community.
+- [ ] Write README with setup, architecture, Sarvam usage, environment variable names, tests and honest limitations. No credentials.
+- [ ] Record demo video, verify deployed links and public repository as required, check official submission instructions and deadline, submit early.
+- [ ] Preserve a stable final commit; avoid last-minute feature additions.
+
+## 8. Scope and dependency controls
+
+P0 is defined by PRODUCT.md. Defer waitlists, overdue reminders, voice features, flashcards, spaced repetition, likes/comments, similar-reader discovery, messaging, discussion groups and manual diagram editing until core gates pass. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
+
+## 9. Codex execution protocol
+
+Use a fresh session per major milestone or independent review. Read AGENTS.md, PRODUCT.md, PLAN.md and PROGRESS.md. Inspect actual code before edits. Plan the current milestone, implement the vertical slice, run tests/build and verify UI/API behavior, fix failures, then report changes, commands/results, unverified items and blockers. Update PROGRESS.md with actual status and commit after review. Use isolated worktrees only for genuinely independent tasks; avoid concurrent edits to shared schema/routes. Never claim a gate passed without evidence. Do not push or deploy without appropriate authorization.
+
+## 10. Final definition of done
+
+All approved P0 acceptance criteria demonstrated on a running application; real Sarvam integration; verified sandbox payment if approved; consistent book identity and persisted state; secure ownership checks; repeatable setup and demo; tests/build results recorded; deployed links and submission verified. Explicitly document any remaining limitations or approved scope reductions.
