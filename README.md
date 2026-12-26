@@ -48,3 +48,21 @@ cd ..\frontend
 npm run lint
 npm run build
 ```
+
+## Phase A embeddings
+
+BookAround uses Sarvam Token Factory `embeddinggemma-2` for the semantic foundation. Inputs contain only catalogue title, authors, subjects and available description, prefixed as required by the provider. Vectors are persisted in PostgreSQL with their model/version, input format version, SHA-256 content hash and source metadata timestamp.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.migrations
+.\.venv\Scripts\python.exe -m app.discovery.pipeline --batch-size 64
+.\.venv\Scripts\python.exe -m app.discovery.stats
+.\.venv\Scripts\python.exe -m app.discovery.search "books about artificial intelligence" --limit 5
+```
+
+The generation command selects only missing or stale hashes, commits each provider batch independently, retries transient failures with bounded backoff and can be safely rerun after interruption. The current catalogue required about 328,123 input tokens and 70 seconds of provider time. At Sarvam's documented ₹2 per million input tokens, that is approximately ₹0.66. No local model runtime is required.
+
+The local PostgreSQL 18.6 installation does not expose pgvector. Phase A therefore stores 768-dimensional vectors in portable `REAL[]` columns and performs exact ranking in the backend, suitable for the current 2.6k-book catalogue. The table uses about 11.17 MiB. pgvector supports PostgreSQL 15+ and can replace this exact scan on a compatible managed deployment without regenerating embeddings.
+
+Official references: [Sarvam Embeddings API](https://docs.sarvam.ai/api/token-factory/embeddings-api), [EmbeddingGemma 2](https://docs.sarvam.ai/api/token-factory/models/embeddinggemma-2), [Sarvam chat models](https://docs.sarvam.ai/api/token-factory/chat-completions), and [pgvector](https://github.com/pgvector/pgvector).

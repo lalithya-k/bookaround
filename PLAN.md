@@ -30,6 +30,17 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [x] Verify bounded replay idempotency, metadata completeness, migration compatibility, P2P regression, frontend lint and production build.
 - [ ] Implement embeddings, semantic retrieval and personalized/AI discovery in a later approved milestone.
 
+## 3B. Day 2 Phase A semantic foundation (completed Dec 26)
+
+- [x] Verify current Sarvam capabilities: `sarvam-105b` is the current 128K-context flagship LLM; deprecated Sarvam-M is unavailable; `embeddinggemma-2` is the current serverless embeddings model.
+- [x] Evaluate hosted EmbeddingGemma 2 against local multilingual-E5-small and multilingual MiniLM deployment trade-offs.
+- [x] Verify PostgreSQL 18.6 compatibility and local pgvector availability. The server version is compatible, but the `vector` extension is not installed/available locally.
+- [x] Add migration `009_book_embeddings.sql` with model, version, input version/hash, dimensions, source metadata timestamp, token accounting and transactional uniqueness.
+- [x] Generate grounded document inputs from title, authors, subjects and description with the provider-required retrieval prefix.
+- [x] Implement bounded batch/retry generation, missing/stale selection, resumability, idempotent upsert, coverage reporting and exact retrieval audit tooling.
+- [x] Persist current embeddings for 2,572/2,572 books and verify no-op replay, multilingual retrieval quality, storage, runtime and duplicate prevention.
+- [ ] Add a user-facing semantic endpoint, hybrid lexical/vector ranking, personalization, conversational discovery and frontend in later phases.
+
 ### D1.1 — Identity and data integrity
 - [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.
 - [ ] Verify canonical books, physical copies, ownership, condition, rental fee, location, availability and loan dates. Add only necessary migrations, constraints and indexes.

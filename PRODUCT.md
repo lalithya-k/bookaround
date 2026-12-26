@@ -44,6 +44,11 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 - Stored metadata includes authors, description where supplied, subjects, ISBN-10/13, cover URL, publication year, languages, external source identity and provenance. Missing source metadata remains missing rather than being generated.
 - Embeddings, semantic search and recommendations remain explicitly out of scope for this milestone; the stored description/authors/subjects fields are ready for those future pipelines.
 
+### Phase A semantic foundation (completed 2026-12-26)
+- Every canonical catalogue book has one current, persistent 768-dimensional `embeddinggemma-2` vector generated through Sarvam Token Factory from grounded title, author, subject and available description metadata.
+- Embeddings are versioned and content-hashed so missing or changed metadata is regenerated while unchanged records are skipped. Generation is batched, transactional, resumable and idempotent.
+- Exact semantic retrieval is verified as a backend audit capability for English and Hindi queries. User-facing semantic search, hybrid ranking, personalization, conversational discovery and recommendation UI remain later phases.
+
 ### P0
 - Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
 - Provide a Netflix-style personalized feed with book carousels: based on interests, because you liked, similar to previous reads, available nearby, and popular among followed readers where data exists.
@@ -115,7 +120,7 @@ Complex payment settlement, delivery logistics, interactive maps, crowdsourced p
 ## 11. Open product decisions
 - Payment provider, test versus live mode, refund/cancellation policy, deposits and lender settlement model.
 - Default nearby radius remains open. Reader location selection uses Geoapify area search without an interactive map; lender pickup instructions remain separately entered and privacy-scoped.
-- Semantic retrieval approach remains open. Catalogue source is resolved: Open Library with local persistence, source attribution and controlled manual fallback.
+- Semantic retrieval foundation is resolved for the MVP: Sarvam `embeddinggemma-2` with exact ranking over PostgreSQL `REAL[]` vectors. Production-scale pgvector indexing and hybrid ranking remain later decisions.
 - Authentication and privacy defaults, based on existing implementation.
 - Exact onboarding selection count and rating scale.
 - Whether P1 voice recall and spaced repetition can be promoted to P0 after the audit.
