@@ -41,6 +41,17 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [x] Persist current embeddings for 2,572/2,572 books and verify no-op replay, multilingual retrieval quality, storage, runtime and duplicate prevention.
 - [ ] Add a user-facing semantic endpoint, hybrid lexical/vector ranking, personalization, conversational discovery and frontend in later phases.
 
+## 3C. Day 2 Phase B hybrid retrieval (completed Dec 26)
+
+- [x] Add a reusable backend retrieval service with keyword-only, semantic-only and hybrid modes over canonical books.
+- [x] Fuse ranked lists with Reciprocal Rank Fusion while explicitly prioritizing exact ISBN, title and author matches and strong title matches.
+- [x] Validate stored input hashes at retrieval time so missing/stale vectors are skipped semantically while books remain keyword-searchable.
+- [x] Return grounded metadata, availability and internal component/rank diagnostics; support subject, language, publication-year, availability, fee and saved-location distance filters.
+- [x] Avoid vector loading for keyword-only requests, reuse one query vector per evaluation case and skip an unnecessary hybrid embedding call for an exact ISBN.
+- [x] Evaluate exact-title, author, ISBN, thematic, Hindi thematic and availability cases across all three modes; fix common-word and short-title lexical noise.
+- [x] Run the full backend regression suite and preserve migrations, payments, returns and other P2P behavior.
+- [ ] Add LLM query interpretation, recommendation explanations, personalization and frontend integration only in separately approved phases.
+
 ### D1.1 — Identity and data integrity
 - [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.
 - [ ] Verify canonical books, physical copies, ownership, condition, rental fee, location, availability and loan dates. Add only necessary migrations, constraints and indexes.

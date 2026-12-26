@@ -49,6 +49,12 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 - Embeddings are versioned and content-hashed so missing or changed metadata is regenerated while unchanged records are skipped. Generation is batched, transactional, resumable and idempotent.
 - Exact semantic retrieval is verified as a backend audit capability for English and Hindi queries. User-facing semantic search, hybrid ranking, personalization, conversational discovery and recommendation UI remain later phases.
 
+### Phase B hybrid retrieval (completed 2026-12-26)
+- Authenticated discovery combines the existing catalogue keyword signals with exact semantic ranking over current `embeddinggemma-2` vectors using Reciprocal Rank Fusion.
+- Exact ISBN, exact title, exact author and strong title matches receive explicit priority. Relevance remains primary; physical-copy availability is returned as grounded metadata and excludes candidates only when the reader explicitly requests an availability, fee or distance filter.
+- Missing or metadata-stale vectors are excluded from semantic scoring without removing the canonical book from keyword discovery. Results retain canonical IDs and expose bounded internal ranking diagnostics for evaluation and the upcoming conversational layer.
+- Phase B adds no LLM query interpretation, generated explanation, personalization or frontend behavior.
+
 ### P0
 - Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
 - Provide a Netflix-style personalized feed with book carousels: based on interests, because you liked, similar to previous reads, available nearby, and popular among followed readers where data exists.
@@ -120,7 +126,7 @@ Complex payment settlement, delivery logistics, interactive maps, crowdsourced p
 ## 11. Open product decisions
 - Payment provider, test versus live mode, refund/cancellation policy, deposits and lender settlement model.
 - Default nearby radius remains open. Reader location selection uses Geoapify area search without an interactive map; lender pickup instructions remain separately entered and privacy-scoped.
-- Semantic retrieval foundation is resolved for the MVP: Sarvam `embeddinggemma-2` with exact ranking over PostgreSQL `REAL[]` vectors. Production-scale pgvector indexing and hybrid ranking remain later decisions.
+- Hybrid retrieval is resolved for the MVP: Sarvam `embeddinggemma-2`, exact PostgreSQL `REAL[]` scoring and Reciprocal Rank Fusion with catalogue keyword results. Production-scale pgvector indexing remains a later deployment decision.
 - Authentication and privacy defaults, based on existing implementation.
 - Exact onboarding selection count and rating scale.
 - Whether P1 voice recall and spaced repetition can be promoted to P0 after the audit.

@@ -66,3 +66,18 @@ The generation command selects only missing or stale hashes, commits each provid
 The local PostgreSQL 18.6 installation does not expose pgvector. Phase A therefore stores 768-dimensional vectors in portable `REAL[]` columns and performs exact ranking in the backend, suitable for the current 2.6k-book catalogue. The table uses about 11.17 MiB. pgvector supports PostgreSQL 15+ and can replace this exact scan on a compatible managed deployment without regenerating embeddings.
 
 Official references: [Sarvam Embeddings API](https://docs.sarvam.ai/api/token-factory/embeddings-api), [EmbeddingGemma 2](https://docs.sarvam.ai/api/token-factory/models/embeddinggemma-2), [Sarvam chat models](https://docs.sarvam.ai/api/token-factory/chat-completions), and [pgvector](https://github.com/pgvector/pgvector).
+
+## Phase B hybrid discovery
+
+Authenticated clients can search the canonical catalogue through `GET /discovery/search?q=...`. The default `hybrid` mode fuses catalogue keyword and exact vector rankings with Reciprocal Rank Fusion. `keyword` and `semantic` modes are available for evaluation. Exact ISBN, exact title, exact author and strong title matches receive explicit priority before fused relevance; availability never boosts relevance or excludes a book unless `available_only`, `max_fee` or `max_distance_km` is supplied.
+
+Supported filters are `subject`, `language`, `publication_year_from`, `publication_year_to`, `available_only`, `max_fee` and `max_distance_km`. Distance filtering uses the authenticated reader's saved location. Responses contain canonical book metadata, available-copy count/minimum fee/nearest distance, and keyword rank, semantic rank, component scores, RRF score and exact-match flags. Books with missing or stale embedding hashes remain keyword-searchable but are omitted from semantic scoring.
+
+Run the repeatable live evaluation (six provider calls, one reused query vector per case) with:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.discovery.evaluate
+```
+
+Exact ranking over `REAL[768]` is intentionally an MVP implementation: the 2,572-book live catalogue currently takes about 0.41 seconds for keyword retrieval and 1.06/1.08 seconds for semantic/hybrid retrieval after query embedding. Provider query embedding took 0.55–0.77 seconds in the recorded run. Do not expose the ranking diagnostics unchanged as end-user explanations; they are intended for internal evaluation and the upcoming conversational-discovery backend.
