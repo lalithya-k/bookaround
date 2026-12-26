@@ -48,4 +48,3 @@ class DiscoverySearchResponse(BaseModel):
     missing_or_stale_embedding_count: int
     query_embedding_calls: int
     elapsed_ms: float
-

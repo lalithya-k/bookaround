@@ -84,4 +84,3 @@ def test_author_ranking_availability_filter_and_endpoint(client):
     assert endpoint.status_code == 200
     assert endpoint.json()["results"][0]["book_id"] == dune_id
     assert endpoint.json()["results"][0]["availability"]["available_copy_count"] == 0
-

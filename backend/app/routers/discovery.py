@@ -39,4 +39,3 @@ def discovery_search(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except EmbeddingAPIError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-

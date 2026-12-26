@@ -219,4 +219,3 @@ class HybridRetrievalService:
         if filters.max_fee is not None and (item["min_fee"] is None or item["min_fee"] > filters.max_fee): return False
         if filters.max_distance_km is not None and (item["nearest_distance_km"] is None or item["nearest_distance_km"] > filters.max_distance_km): return False
         return True
-
