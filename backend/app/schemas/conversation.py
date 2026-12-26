@@ -1,6 +1,7 @@
 from typing import Literal
+import re
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.discovery import DiscoveryBook
 
@@ -18,6 +19,12 @@ class DiscoveryIntent(BaseModel):
     reference_books: list[str] = Field(default_factory=list, max_length=5)
     interests: list[str] = Field(default_factory=list, max_length=10)
     genres: list[str] = Field(default_factory=list, max_length=10)
+    soft_preferences: list[str] = Field(default_factory=list, max_length=10)
+    exploratory: bool = False
+    response_language: str = Field(default="en", min_length=2, max_length=12)
+    explicit_constraints: list[Literal["language", "subject", "availability", "distance", "fee",
+                                      "publication_year"]] = Field(default_factory=list, max_length=6)
+    clarification_reason: Literal["none", "missing_reference", "conflicting_constraints"] = "none"
     language: str | None = Field(default=None, max_length=12)
     subject: str | None = Field(default=None, max_length=120)
     available_only: bool | None = None
@@ -30,6 +37,14 @@ class DiscoveryIntent(BaseModel):
     unsupported_constraints: list[str] = Field(default_factory=list, max_length=5)
     needs_clarification: bool = False
     clarification_question: str | None = Field(default=None, max_length=300)
+
+    @field_validator("response_language")
+    @classmethod
+    def validate_response_language(cls, value):
+        # Validate locally: the provider rejects regex patterns in structured-output schemas.
+        if not re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2,4})?", value):
+            raise ValueError("response_language must be a language code")
+        return value
 
     @model_validator(mode="after")
     def validate_years(self):
@@ -53,12 +68,13 @@ class CandidateSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     book_id: int
     explanation: str = Field(min_length=1, max_length=300)
-    evidence: list[str] = Field(default_factory=list, max_length=4)
+    evidence: list[str] = Field(min_length=1, max_length=4)
 
 
 class SelectionOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     response_message: str = Field(min_length=1, max_length=500)
+    match_quality: Literal["good", "weak", "none"] = "good"
     recommendations: list[CandidateSelection] = Field(default_factory=list, max_length=5)
 
 
@@ -79,6 +95,8 @@ class ConversationMetrics(BaseModel):
 
 class ConversationResponse(BaseModel):
     response_message: str
+    outcome: Literal["recommendations", "no_results", "clarification", "weak_matches", "degraded"] = "recommendations"
+    notices: list[str] = Field(default_factory=list)
     intent: DiscoveryIntent
     retrieval_mode: Literal["none", "keyword", "semantic", "hybrid"]
     recommendations: list[Recommendation]

@@ -122,3 +122,24 @@ npm run build
 ```
 
 The smoke journey covers initial and follow-up discovery, exact ISBN, Hindi rendering, unavailable books, empty results, provider failure/retry and navigation into the borrow dialog. Conversations are deliberately not persisted or synchronized across tabs/devices; refreshing or resetting starts over. Live conceptual-query latency remains bounded by the Phase C Sarvam calls and exact vector scan described above.
+
+## Discovery quality and live evaluation
+
+Broad requests such as mood, personal goals or exploring reading options are valid discovery inputs. The interpreter returns `soft_preferences`, `exploratory`, `response_language` and `explicit_constraints` alongside the existing intent. Inferred genres/interests are retrieval hints; explicit subject/language/year/availability/fee/distance constraints are enforced by the existing retrieval service. Prior clients' populated mandatory fields remain compatible.
+
+Successful conversation responses add `outcome` (`recommendations`, `no_results`, `clarification`, `weak_matches`, or `degraded`) and `notices`. A missing ISBN returns no-results rather than unrelated semantic matches. Unresolved references can request clarification; a vague mood or absent history does not require one. Selection outages can return labeled catalogue retrieval matches, while interpretation failures return HTTP errors with `provider_failure`, `invalid_model_response` or `provider_configuration` codes. Invalid filters are repaired once, then rejected if they still cannot be validated.
+
+Run the real 30-query comparison with the API, Vite and Chrome debugging endpoint running. These calls use the configured Sarvam account; they do not regenerate stored embeddings or write application records:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.discovery.evaluate_quality --phase quality-check --browser
+# Re-audit a complete saved run without more provider calls:
+.\.venv\Scripts\python.exe -m app.discovery.evaluate_quality --phase quality-check --rescore-only
+```
+
+Reports and screenshots are written to ignored `logs/`. Phase labels identify checkpointed runs: rerunning the same label resumes missing cases, while a new label performs a fresh evaluation. The browser authenticates using a short-lived test token in process memory and exercises the real UI/API. The API evaluation uses existing readers with and without history; no names, emails or tokens are written to the report.
+
+The evaluation measures recommendation coverage, unnecessary clarification, metadata-term relevance, exact/explicit constraint adherence, canonical metadata and evidence membership, and request latency. Metadata-term relevance is a coarse proxy, not a human judgment of literary fit; missing recommendations score zero. Grounding checks canonical facts and evidence membership, not full semantic entailment of every explanation. Prompt/schema compatibility is live-tested against the existing [Sarvam V2 contract](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2); language-code regex validation runs locally because the provider rejects that JSON-schema pattern. Intent generation has a 2,200-token limit and one compact-response retry using documented JSON-object mode plus the same local schema validation; provider-reported truncation can raise that retry budget to at most 4,400 tokens. Explicit filter validation still fails safely if interpretation cannot be repaired.
+
+The recorded 30-query comparison improved recommendation coverage from 18/26 to 26/26 expected recommendation cases, unnecessary clarification from 7/30 to 0/30, and the metadata relevance proxy from 66.7% to 94.4%. All 101 final returned books passed canonical/evidence checks. Coverage includes 23 tentative matches and one labeled retrieval fallback. Mean latency increased from 3.27 to 5.50 seconds (p95 5.01 to 9.15 seconds); one restrictive language request failed safely rather than bypassing its filters. See [PROGRESS.md](PROGRESS.md#16-conversational-discovery-quality-refinement-2026-12-26) for the complete results and limitations.

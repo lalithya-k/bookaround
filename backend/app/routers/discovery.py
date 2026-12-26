@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse
 
 from app.discovery.embeddings import EmbeddingAPIError, EmbeddingConfigurationError
 from app.discovery.conversation import ConversationalDiscoveryService
@@ -17,9 +18,9 @@ def conversational_discovery(request: ConversationRequest, current_user: Current
     try:
         return ConversationalDiscoveryService().discover(request, current_user)
     except (EmbeddingConfigurationError, LLMConfigurationError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return JSONResponse(status_code=503, content={"detail": str(exc), "code": "provider_configuration"})
     except (EmbeddingAPIError, LLMAPIError) as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        return JSONResponse(status_code=exc.status_code, content={"detail": str(exc), "code": getattr(exc, "code", "provider_failure")})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

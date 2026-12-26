@@ -1,5 +1,6 @@
 import json
 import os
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -19,6 +20,7 @@ class LLMAPIError(RuntimeError):
     message: str
     status_code: int = 502
     retryable: bool = False
+    code: str = "provider_failure"
 
     def __str__(self):
         return self.message
@@ -30,6 +32,23 @@ class StructuredCompletion:
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
+    provider_calls: int = 1
+
+
+def structured_schema(model):
+    """Require explicit provider decisions; keep Pydantic defaults for older API clients only."""
+    schema = model.model_json_schema()
+    def visit(node):
+        if isinstance(node, dict):
+            node.pop("default", None)
+            if "properties" in node:
+                node["required"] = list(node["properties"])
+                node["additionalProperties"] = False
+            for value in node.values(): visit(value)
+        elif isinstance(node, list):
+            for value in node: visit(value)
+    visit(schema)
+    return schema
 
 
 class SarvamChatService:
@@ -49,10 +68,11 @@ class SarvamChatService:
             "reasoning_effort": "none",
             "response_format": {"type": "json_schema", "json_schema": {
                 "name": schema_name, "description": "Validated BookAround discovery data",
-                "strict": True, "schema": response_model.model_json_schema(),
+                "strict": True, "schema": structured_schema(response_model),
             }},
         }
         last_error = None
+        totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         for attempt in range(2):
             try:
                 with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
@@ -67,19 +87,38 @@ class SarvamChatService:
                                   response.status_code, True)
             if response.status_code >= 400:
                 raise LLMAPIError("Sarvam rejected the conversational discovery request",
-                                  response.status_code)
+                                  502)
+            content, finish_reason = None, None
             try:
                 body = response.json()
                 content = body["choices"][0]["message"]["content"]
-                value = response_model.model_validate_json(content)
+                finish_reason = body["choices"][0].get("finish_reason")
                 usage = body.get("usage") or {}
                 prompt = int(usage.get("prompt_tokens") or 0)
                 completion = int(usage.get("completion_tokens") or 0)
                 total = int(usage.get("total_tokens") or prompt + completion)
-                return StructuredCompletion(value, prompt, completion, total)
-            except (KeyError, TypeError, ValueError, ValidationError, json.JSONDecodeError) as exc:
+                totals["prompt_tokens"] += prompt
+                totals["completion_tokens"] += completion
+                totals["total_tokens"] += total
+                value = response_model.model_validate_json(content)
+                return StructuredCompletion(value, totals["prompt_tokens"], totals["completion_tokens"],
+                                            totals["total_tokens"], attempt + 1)
+            except (KeyError, IndexError, TypeError, ValueError, ValidationError, json.JSONDecodeError) as exc:
                 last_error = exc
+                issues = ([{"field": ".".join(map(str, issue["loc"])), "type": issue["type"]}
+                           for issue in exc.errors()] if isinstance(exc, ValidationError) else type(exc).__name__)
+                logging.getLogger(__name__).warning("Invalid %s response, attempt %s: %s; finish=%s chars=%s fenced=%s",
+                    schema_name, attempt + 1, issues,
+                    finish_reason,
+                    len(content) if isinstance(content, str) else None,
+                    content.lstrip().startswith("```") if isinstance(content, str) else False)
                 if attempt == 0:
+                    if finish_reason == "length":
+                        payload["max_tokens"] = min(max_tokens * 2, 4400)
+                    # Recover from provider grammar/truncation failures with its
+                    # documented JSON mode, retaining the same local schema validation.
+                    payload["response_format"] = {"type": "json_object"}
                     payload["messages"] = [*messages, {"role": "system",
-                        "content": "Your previous response was invalid. Return only data matching the supplied schema."}]
-        raise LLMAPIError("Sarvam returned malformed structured discovery data") from last_error
+                        "content": "Your previous response was invalid or truncated. Return one concise JSON object matching this schema. Keep text short and use few array entries. Schema: " +
+                        json.dumps(structured_schema(response_model), ensure_ascii=False)}]
+        raise LLMAPIError("Sarvam returned malformed structured discovery data", code="invalid_model_response") from last_error

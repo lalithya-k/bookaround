@@ -662,7 +662,6 @@ function intentConstraints(intent) {
   if (!intent) return [];
   const constraints = [];
   if (intent.reference_books?.length) constraints.push(`Similar to ${intent.reference_books.join(", ")}`);
-  if (intent.genres?.length) constraints.push(...intent.genres.map((genre) => `Genre: ${genre}`));
   if (intent.subject) constraints.push(`Subject: ${intent.subject}`);
   if (intent.language) constraints.push(`Language: ${intent.language.toUpperCase()}`);
   if (intent.available_only) constraints.push("Available to borrow");
@@ -684,7 +683,7 @@ function DiscoveryRecommendation({ recommendation }) {
       <div className="discovery-card__status"><span className={available ? "is-available" : "is-catalogue"}>{available ? `${availability.available_copy_count} available` : "Catalogue only"}</span>{book.publication_year && <small>{book.publication_year}</small>}</div>
       <h3>{book.title}</h3>
       <p className="discovery-card__author">{book.authors?.join(", ") || "Author not listed"}</p>
-      <p className="discovery-card__reason"><span>Why this fits</span>{explanation}</p>
+      <p className="discovery-card__reason" dir="auto"><span>Why this fits</span>{explanation}</p>
       <div className="discovery-card__facts">
         {available && <span>{availability.min_fee == null ? "Fee unavailable" : `From ${formatFee(availability.min_fee)}`}</span>}
         {availability.nearest_distance_km != null && <span><Icon name="pin" size={14} /> {availability.nearest_distance_km} km away</span>}
@@ -757,8 +756,10 @@ function DiscoverPage({ token, userId }) {
     {!busy && error && <div className="discovery-error"><Alert>{error}</Alert><Button variant="ghost" onClick={() => submit(lastQuery)}>Try again</Button></div>}
     {!busy && result && <>
       <div className="discovery-response"><div><span className="eyebrow">bookaround suggests</span><h2 dir="auto">{result.response_message}</h2></div>{constraints.length > 0 && <div className="applied-constraints" aria-label="Applied constraints"><span>Applied</span>{constraints.map((constraint) => <small key={constraint}>{constraint}</small>)}</div>}</div>
+      {result.intent?.soft_preferences?.length > 0 && <p className="form-note" dir="auto">Reading direction (flexible): {result.intent.soft_preferences.join(", ")}</p>}
+      {result.notices?.map((notice) => <Alert key={notice} type="info">{notice}</Alert>)}
       {result.unsupported_constraints?.length > 0 && <Alert type="info">I couldn’t apply: {result.unsupported_constraints.join(", ")}. The recommendations use the supported constraints shown above.</Alert>}
-      {result.recommendations.length === 0 ? <EmptyState icon="search" title="No matching books yet" text="Try removing a constraint, widening the distance or describing the kind of reading experience you want." action={<Button variant="ghost" onClick={() => document.getElementById("discovery-query")?.focus()}>Refine your request</Button>} /> : <div className="discovery-grid">{result.recommendations.map((recommendation) => <DiscoveryRecommendation key={recommendation.book.book_id} recommendation={recommendation} />)}</div>}
+      {result.recommendations.length === 0 ? <EmptyState icon="search" title={result.outcome === "clarification" ? "One detail will help" : "No matching books yet"} text={result.outcome === "clarification" ? "Reply above so we can resolve that reference or conflicting request." : "Your explicit filters stay applied. Try changing one or exploring a related topic."} action={<Button variant="ghost" onClick={() => document.getElementById("discovery-query")?.focus()}>Refine your request</Button>} /> : <div className="discovery-grid">{result.recommendations.map((recommendation) => <DiscoveryRecommendation key={recommendation.book.book_id} recommendation={recommendation} />)}</div>}
     </>}
   </section>;
 }

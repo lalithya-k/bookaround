@@ -83,6 +83,7 @@ def test_follow_up_preserves_explicit_constraints_and_handles_empty_results(isol
 
 def test_ambiguous_and_unsupported_request_returns_clarification(isolated_test_database):
     intent=DiscoveryIntent(intent_type="ambiguous",semantic_query="something",needs_clarification=True,
+        clarification_reason="missing_reference",
         clarification_question="What kind of book are you in the mood for?",
         unsupported_constraints=["match my aura"])
     chat=FakeChat([intent]); retrieval=EmptyRetrieval()

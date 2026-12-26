@@ -68,6 +68,12 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 - The UI clearly presents applied and unsupported constraints, loading, no-result and recoverable provider-error states. Reset aborts active work, and session changes remount the experience to prevent conversation leakage between readers.
 - Internal ranking diagnostics, prompts, token counts and raw model structures are not shown. Streaming, saved conversations, onboarding preferences and personalized feeds remain out of scope.
 
+### Discovery quality refinement (2026-12-26)
+- Broad, exploratory, mood-based and goal-oriented requests receive starting recommendations without requiring a genre, title or reading history. Search concepts and inferred reading preferences are flexible; only explicit catalogue restrictions become mandatory filters.
+- Conversation replies retain explicit filters until the reader removes them. Missing references receive a specific question; broad tastes do not block retrieval. Readers can optionally refine actual recommendations.
+- Empty results, tentative topic matches, invalid structured responses and provider outages have distinct outcomes. Tentative or degraded retrieval matches are labeled, and explicit constraints are never removed as a fallback.
+- Recommendation metadata and evidence remain restricted to retrieved canonical records. Response language is distinct from catalogue-language filtering, and exploratory selection favors varied titles and authors.
+
 ### P0
 - Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
 - Provide a Netflix-style personalized feed with book carousels: based on interests, because you liked, similar to previous reads, available nearby, and popular among followed readers where data exists.

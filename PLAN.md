@@ -75,6 +75,15 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [x] Browser-test initial, follow-up, exact ISBN, Hindi, unavailable, no-result, recovery and borrow-navigation journeys.
 - [x] Pass frontend lint and production build without backend or P2P changes.
 
+## 3F. Discovery quality refinement (Dec 26)
+
+- [x] Reproduce genre-seeking clarifications through the actual Discover UI and authenticated conversation API; trace interpretation, filtering, selection and rendering.
+- [x] Separate explicit constraints from inferred preferences; accept broad, mood, goal and cold-start requests and preserve bounded follow-ups.
+- [x] Improve standalone semantic queries and response-language control while reusing existing embeddings and retrieval.
+- [x] Distinguish necessary clarification, genuine no-results, weak topic matches, invalid output and provider errors without dropping mandatory filters.
+- [x] Add a repeatable 30-query API evaluation with checkpointed local reports, canonical-metadata/evidence checks and a live browser journey.
+- [x] Verify isolated regression tests, frontend lint/build, actual API behavior and existing embedding coverage; record measured results in PROGRESS.md.
+
 ### D1.1 — Identity and data integrity
 - [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.
 - [ ] Verify canonical books, physical copies, ownership, condition, rental fee, location, availability and loan dates. Add only necessary migrations, constraints and indexes.
