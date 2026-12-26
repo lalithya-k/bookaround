@@ -16,4 +16,3 @@ CREATE TABLE IF NOT EXISTS book_embedding (
 
 CREATE INDEX IF NOT EXISTS ix_book_embedding_model
     ON book_embedding (model_id, model_version, book_id);
-

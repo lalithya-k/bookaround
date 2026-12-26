@@ -86,4 +86,3 @@ class SarvamEmbeddingService:
 
     def embed_query(self, query: str) -> list[float]:
         return self.embed([QUERY_PREFIX + query.strip()]).vectors[0]
-
