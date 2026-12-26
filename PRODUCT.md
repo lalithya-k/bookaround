@@ -55,6 +55,13 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 - Missing or metadata-stale vectors are excluded from semantic scoring without removing the canonical book from keyword discovery. Results retain canonical IDs and expose bounded internal ranking diagnostics for evaluation and the upcoming conversational layer.
 - Phase B adds no LLM query interpretation, generated explanation, personalization or frontend behavior.
 
+### Phase C conversational discovery (completed 2026-12-26)
+- Authenticated readers can submit multilingual natural-language discovery requests and bounded follow-ups. Sarvam `sarvam-105b` returns strictly validated intent and candidate-selection structures; exact catalogue lookups avoid unnecessary LLM calls.
+- The interpreter extracts semantic intent, reference books, interests, genres, language and supported availability/year/distance/fee constraints, then selects keyword, semantic or hybrid Phase B retrieval without changing the retrieval implementation.
+- Existing reading shelves and borrowing history are supplied when present; new readers receive cold-start results without invented preferences. Explicit constraints persist across follow-ups unless explicitly cleared.
+- Recommendations are restricted to retrieved canonical IDs. Returned metadata, availability and fees always come from BookAround; evidence must match stored candidate metadata, with deterministic grounded fallback when model evidence is invalid.
+- Phase C provides a backend API and evaluation tooling only. Conversation persistence, frontend integration, onboarding preferences and recommendation feeds remain separate milestones.
+
 ### P0
 - Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
 - Provide a Netflix-style personalized feed with book carousels: based on interests, because you liked, similar to previous reads, available nearby, and popular among followed readers where data exists.

@@ -52,6 +52,20 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [x] Run the full backend regression suite and preserve migrations, payments, returns and other P2P behavior.
 - [ ] Add LLM query interpretation, recommendation explanations, personalization and frontend integration only in separately approved phases.
 
+## 3D. Day 2 Phase C conversational discovery (completed Dec 26)
+
+- [x] Verify current official Sarvam-105B V2 Chat Completions, structured JSON-schema output, multilingual coverage and usage reporting.
+- [x] Implement a provider-isolated structured chat client with bounded timeouts, malformed-response retry, schema validation and safe provider errors.
+- [x] Extract intent, semantic query, reference books, interests, genres, language and supported metadata/availability/distance/fee constraints.
+- [x] Preserve explicit constraints through a validated prior-intent state and at most six bounded client-supplied conversation turns.
+- [x] Adaptively select Phase B keyword, semantic or hybrid retrieval; keep exact ISBN/title/author lookup on a zero-LLM fast path.
+- [x] Incorporate existing `user_book` and borrowing history when present without inventing cold-start preferences.
+- [x] Validate model-selected IDs against retrieved candidates and evidence against actual metadata; return canonical metadata and actual availability facts only.
+- [x] Track calls, prompt/completion/total tokens, retrieval latency and end-to-end latency per response.
+- [x] Evaluate exact, thematic, similarity, Hindi, personalized, follow-up and no-result requests against the live catalogue.
+- [x] Run focused and full backend regression tests without changing embeddings, retrieval, frontend or P2P behavior.
+- [ ] Add the conversational frontend and any persisted conversation history only in a separately approved milestone.
+
 ### D1.1 — Identity and data integrity
 - [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.
 - [ ] Verify canonical books, physical copies, ownership, condition, rental fee, location, availability and loan dates. Add only necessary migrations, constraints and indexes.

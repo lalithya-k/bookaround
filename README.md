@@ -81,3 +81,29 @@ cd backend
 ```
 
 Exact ranking over `REAL[768]` is intentionally an MVP implementation: the 2,572-book live catalogue currently takes about 0.41 seconds for keyword retrieval and 1.06/1.08 seconds for semantic/hybrid retrieval after query embedding. Provider query embedding took 0.55–0.77 seconds in the recorded run. Do not expose the ranking diagnostics unchanged as end-user explanations; they are intended for internal evaluation and the upcoming conversational-discovery backend.
+
+## Phase C conversational discovery
+
+Authenticated clients can call `POST /discovery/conversation` with a natural-language message:
+
+```json
+{
+  "message": "Recommend thoughtful science fiction similar to Dune",
+  "context": [],
+  "previous_intent": null,
+  "limit": 3
+}
+```
+
+The response contains the validated intent, selected retrieval mode, canonical recommendations with grounded explanations, unsupported constraints and per-request LLM/retrieval/end-to-end metrics. A client may send back the returned `intent` as `previous_intent` and up to six prior user/assistant messages for a follow-up. Explicit language, subject, year, availability, distance and fee constraints are preserved unless the interpreter explicitly clears them.
+
+Phase C uses Sarvam `sarvam-105b` through V2 Chat Completions with strict JSON-schema output. Straightforward ISBN, exact-title and exact-author searches stay on the Phase B keyword path with zero LLM calls. Conceptual and similarity requests use semantic or hybrid retrieval, followed by candidate selection. Every selected ID must exist in the retrieved set, and model evidence must exactly match candidate metadata; invalid selections are discarded and invalid evidence receives a deterministic grounded explanation.
+
+Run the live seven-case evaluation with:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.discovery.evaluate_conversation
+```
+
+The recorded evaluation used 10 LLM calls and 13,650 total tokens across exact, thematic, similarity, Hindi, personalized, follow-up and no-result cases. Mean end-to-end latency was 3.47 seconds. The conversation API is stateless: the frontend is responsible for retaining the bounded context and validated prior intent. Official references: [Sarvam-105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b), [Chat Completions and structured output](https://docs.sarvam.ai/api/token-factory/chat-completions), and [V2 API reference](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2).

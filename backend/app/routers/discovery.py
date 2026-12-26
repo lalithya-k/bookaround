@@ -1,12 +1,27 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from app.discovery.embeddings import EmbeddingAPIError, EmbeddingConfigurationError
+from app.discovery.conversation import ConversationalDiscoveryService
+from app.discovery.llm import LLMAPIError, LLMConfigurationError
 from app.discovery.retrieval import DiscoveryFilters, HybridRetrievalService
+from app.schemas.conversation import ConversationRequest, ConversationResponse
 from app.schemas.discovery import DiscoverySearchResponse
 from app.security import CurrentUser
 
 
 router = APIRouter(prefix="/discovery", tags=["discovery"])
+
+
+@router.post("/conversation", response_model=ConversationResponse)
+def conversational_discovery(request: ConversationRequest, current_user: CurrentUser):
+    try:
+        return ConversationalDiscoveryService().discover(request, current_user)
+    except (EmbeddingConfigurationError, LLMConfigurationError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (EmbeddingAPIError, LLMAPIError) as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/search", response_model=DiscoverySearchResponse)
