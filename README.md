@@ -107,3 +107,18 @@ cd backend
 ```
 
 The recorded evaluation used 10 LLM calls and 13,650 total tokens across exact, thematic, similarity, Hindi, personalized, follow-up and no-result cases. Mean end-to-end latency was 3.47 seconds. The conversation API is stateless: the frontend is responsible for retaining the bounded context and validated prior intent. Official references: [Sarvam-105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b), [Chat Completions and structured output](https://docs.sarvam.ai/api/token-factory/chat-completions), and [V2 API reference](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2).
+
+## Phase D discovery frontend
+
+The authenticated `#/discover` route uses the Phase C API directly. It keeps the returned validated intent and at most six user/assistant turns in React state, aborts stale requests, and clears all state on reset or authenticated-user change. Results show canonical metadata and actual availability facts, then navigate through the existing book-detail and borrow flow. Internal metrics and ranking diagnostics are intentionally not rendered.
+
+Deterministic browser verification mocks only the HTTP boundary, so it covers the SPA contract without consuming Sarvam quota:
+
+```powershell
+cd frontend
+npm run test:discovery-ui
+npm run lint
+npm run build
+```
+
+The smoke journey covers initial and follow-up discovery, exact ISBN, Hindi rendering, unavailable books, empty results, provider failure/retry and navigation into the borrow dialog. Conversations are deliberately not persisted or synchronized across tabs/devices; refreshing or resetting starts over. Live conceptual-query latency remains bounded by the Phase C Sarvam calls and exact vector scan described above.

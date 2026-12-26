@@ -39,7 +39,7 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [x] Generate grounded document inputs from title, authors, subjects and description with the provider-required retrieval prefix.
 - [x] Implement bounded batch/retry generation, missing/stale selection, resumability, idempotent upsert, coverage reporting and exact retrieval audit tooling.
 - [x] Persist current embeddings for 2,572/2,572 books and verify no-op replay, multilingual retrieval quality, storage, runtime and duplicate prevention.
-- [ ] Add a user-facing semantic endpoint, hybrid lexical/vector ranking, personalization, conversational discovery and frontend in later phases.
+- [x] Deliver user-facing hybrid retrieval, grounded conversational discovery and responsive frontend integration in Phases B–D.
 
 ## 3C. Day 2 Phase B hybrid retrieval (completed Dec 26)
 
@@ -64,7 +64,16 @@ Timebox: remaining hours today; aim for one working vertical slice first, then c
 - [x] Track calls, prompt/completion/total tokens, retrieval latency and end-to-end latency per response.
 - [x] Evaluate exact, thematic, similarity, Hindi, personalized, follow-up and no-result requests against the live catalogue.
 - [x] Run focused and full backend regression tests without changing embeddings, retrieval, frontend or P2P behavior.
-- [ ] Add the conversational frontend and any persisted conversation history only in a separately approved milestone.
+- [x] Add the responsive conversational frontend in Phase D while retaining bounded state client-side; persistent conversation history remains deferred.
+
+## 3E. Day 2 Phase D discovery frontend (completed Dec 26)
+
+- [x] Replace the Discover placeholder with natural-language input, multilingual starter prompts and bounded conversational refinement.
+- [x] Render grounded recommendation cards with catalogue covers, explanations, availability, fees and distance, linked to existing details and borrowing.
+- [x] Present applied and unsupported constraints without exposing rankings, model output or usage diagnostics.
+- [x] Handle loading, empty, provider-error, retry and reset states; abort stale requests and isolate state by authenticated user.
+- [x] Browser-test initial, follow-up, exact ISBN, Hindi, unavailable, no-result, recovery and borrow-navigation journeys.
+- [x] Pass frontend lint and production build without backend or P2P changes.
 
 ### D1.1 — Identity and data integrity
 - [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.

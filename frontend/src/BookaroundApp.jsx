@@ -651,6 +651,118 @@ function PlaceholderPage({ type }) {
   return <section className="content-section"><PageHeader eyebrow="Coming in the next build" title={community ? "Community" : "Intelligent discovery"} description={community ? "Follow readers, share reviews and see community reading activity." : "Personal recommendations and natural-language book discovery powered by real catalog data."} /><div className="placeholder-panel"><span><Icon name={community ? "users" : "search"} size={36} /></span><h2>Not implemented yet</h2><p>This section is intentionally marked as upcoming. No mock activity, recommendations or AI results are being shown.</p><Button onClick={() => go("/home")}>Browse the real catalog</Button></div></section>;
 }
 
+const DISCOVERY_STARTERS = [
+  "A thoughtful science-fiction book like Dune",
+  "Practical books about building better habits",
+  "भारतीय इतिहास पर अच्छी किताबें सुझाइए",
+  "What can I borrow nearby for under ₹100?",
+];
+
+function intentConstraints(intent) {
+  if (!intent) return [];
+  const constraints = [];
+  if (intent.reference_books?.length) constraints.push(`Similar to ${intent.reference_books.join(", ")}`);
+  if (intent.genres?.length) constraints.push(...intent.genres.map((genre) => `Genre: ${genre}`));
+  if (intent.subject) constraints.push(`Subject: ${intent.subject}`);
+  if (intent.language) constraints.push(`Language: ${intent.language.toUpperCase()}`);
+  if (intent.available_only) constraints.push("Available to borrow");
+  if (intent.max_distance_km != null) constraints.push(`Within ${intent.max_distance_km} km`);
+  if (intent.max_fee != null) constraints.push(`Up to ${formatFee(intent.max_fee)}`);
+  if (intent.publication_year_from || intent.publication_year_to) constraints.push(
+    `Published ${intent.publication_year_from || "before"}–${intent.publication_year_to || "now"}`,
+  );
+  return constraints;
+}
+
+function DiscoveryRecommendation({ recommendation }) {
+  const { book, explanation } = recommendation;
+  const availability = book.availability || {};
+  const available = availability.available_copy_count > 0;
+  return <article className="discovery-card">
+    <BookCover title={book.title} coverUrl={book.cover_url} />
+    <div className="discovery-card__body">
+      <div className="discovery-card__status"><span className={available ? "is-available" : "is-catalogue"}>{available ? `${availability.available_copy_count} available` : "Catalogue only"}</span>{book.publication_year && <small>{book.publication_year}</small>}</div>
+      <h3>{book.title}</h3>
+      <p className="discovery-card__author">{book.authors?.join(", ") || "Author not listed"}</p>
+      <p className="discovery-card__reason"><span>Why this fits</span>{explanation}</p>
+      <div className="discovery-card__facts">
+        {available && <span>{availability.min_fee == null ? "Fee unavailable" : `From ${formatFee(availability.min_fee)}`}</span>}
+        {availability.nearest_distance_km != null && <span><Icon name="pin" size={14} /> {availability.nearest_distance_km} km away</span>}
+      </div>
+      <Button onClick={() => go(`/books/${book.book_id}`)}>{available ? "View & borrow" : "View book"} <Icon name="arrow" size={16} /></Button>
+    </div>
+  </article>;
+}
+
+function DiscoverPage({ token, userId }) {
+  const [input, setInput] = useState("");
+  const [conversation, setConversation] = useState([]);
+  const [previousIntent, setPreviousIntent] = useState(null);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [lastQuery, setLastQuery] = useState("");
+  const requestRef = useRef({ id: 0, controller: null });
+
+  const reset = useCallback(() => {
+    requestRef.current.controller?.abort();
+    requestRef.current = { id: requestRef.current.id + 1, controller: null };
+    setInput(""); setConversation([]); setPreviousIntent(null); setResult(null);
+    setBusy(false); setError(""); setLastQuery("");
+  }, []);
+
+  useEffect(() => () => requestRef.current.controller?.abort(), [userId]);
+
+  const submit = async (queryText) => {
+    const query = (queryText ?? input).trim();
+    if (!query || busy) return;
+    const id = requestRef.current.id + 1;
+    requestRef.current.controller?.abort();
+    const controller = new AbortController();
+    requestRef.current = { id, controller };
+    setBusy(true); setError(""); setLastQuery(query);
+    try {
+      const response = await api("/discovery/conversation", {
+        method: "POST", token, signal: controller.signal,
+        body: { message: query, context: conversation.slice(-6), previous_intent: previousIntent, limit: 6 },
+      });
+      if (requestRef.current.id !== id) return;
+      const nextConversation = [...conversation,
+        { role: "user", content: query },
+        { role: "assistant", content: response.response_message },
+      ].slice(-6);
+      setConversation(nextConversation); setPreviousIntent(response.intent); setResult(response); setInput("");
+    } catch (caught) {
+      if (requestRef.current.id === id) setError(caught.message);
+    } finally {
+      if (requestRef.current.id === id) { setBusy(false); requestRef.current.controller = null; }
+    }
+  };
+
+  const constraints = intentConstraints(result?.intent);
+  return <section className="content-section discovery-page">
+    <PageHeader eyebrow="AI-powered book discovery" title="What should you read next?" description="Describe a mood, topic, goal or book you already love. Every recommendation links to a real bookaround catalogue record." action={<Button variant="ghost" onClick={reset}>New conversation</Button>} />
+    <div className="discovery-hero">
+      <div className="discovery-hero__copy"><span><Icon name="search" size={22} /></span><div><strong>Ask naturally, in your language</strong><p>Try a title, ISBN, theme, genre, or refine the results with availability, distance and fee.</p></div></div>
+      <form className="discovery-composer" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <label htmlFor="discovery-query">Your reading request</label>
+        <textarea id="discovery-query" dir="auto" rows="3" maxLength="500" value={input} onChange={(event) => setInput(event.target.value)} placeholder={conversation.length ? "Refine these results…" : "I want a hopeful novel about starting over…"} disabled={busy} />
+        <div><small>{input.length}/500</small><Button disabled={busy || !input.trim()}>{busy ? "Finding books…" : conversation.length ? "Refine recommendations" : "Discover books"}</Button></div>
+      </form>
+      {conversation.length === 0 && <div className="starter-queries"><span>Start with an idea</span><div>{DISCOVERY_STARTERS.map((starter) => <button type="button" key={starter} dir="auto" onClick={() => submit(starter)} disabled={busy}>{starter}</button>)}</div></div>}
+    </div>
+
+    {conversation.length > 0 && <div className="conversation-strip" aria-label="Conversation"><span>Conversation</span>{conversation.map((message, index) => <p dir="auto" className={`conversation-strip__${message.role}`} key={`${message.role}-${index}`}>{message.content}</p>)}</div>}
+    {busy && <div className="discovery-loading"><Spinner label={conversation.length ? "Refining your recommendations…" : "Reading between the lines…"} /><p>Searching real catalogue metadata and local availability.</p></div>}
+    {!busy && error && <div className="discovery-error"><Alert>{error}</Alert><Button variant="ghost" onClick={() => submit(lastQuery)}>Try again</Button></div>}
+    {!busy && result && <>
+      <div className="discovery-response"><div><span className="eyebrow">bookaround suggests</span><h2 dir="auto">{result.response_message}</h2></div>{constraints.length > 0 && <div className="applied-constraints" aria-label="Applied constraints"><span>Applied</span>{constraints.map((constraint) => <small key={constraint}>{constraint}</small>)}</div>}</div>
+      {result.unsupported_constraints?.length > 0 && <Alert type="info">I couldn’t apply: {result.unsupported_constraints.join(", ")}. The recommendations use the supported constraints shown above.</Alert>}
+      {result.recommendations.length === 0 ? <EmptyState icon="search" title="No matching books yet" text="Try removing a constraint, widening the distance or describing the kind of reading experience you want." action={<Button variant="ghost" onClick={() => document.getElementById("discovery-query")?.focus()}>Refine your request</Button>} /> : <div className="discovery-grid">{result.recommendations.map((recommendation) => <DiscoveryRecommendation key={recommendation.book.book_id} recommendation={recommendation} />)}</div>}
+    </>}
+  </section>;
+}
+
 function ProfilePage({ user, token, onUserUpdated, onLogout }) {
   const [editing, setEditing] = useState(false);
   const [location, setLocation] = useState(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude } : null);
@@ -683,7 +795,7 @@ export default function BookaroundApp() {
     if (path.startsWith("/books/")) return <BookDetailsPage token={session.token} bookId={path.split("/")[2]} />;
     if (path === "/lend") return <LendPage token={session.token} />;
     if (path === "/library") return <LibraryPage token={session.token} />;
-    if (path === "/discover") return <PlaceholderPage type="discover" />;
+    if (path === "/discover") return <DiscoverPage key={session.user?.user_id} token={session.token} userId={session.user?.user_id} />;
     if (path === "/community") return <PlaceholderPage type="community" />;
     if (path === "/profile") return <ProfilePage user={session.user} token={session.token} onUserUpdated={(user) => setSession((current) => ({ ...current, user }))} onLogout={logout} />;
     return <HomePage token={session.token} />;

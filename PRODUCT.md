@@ -47,7 +47,7 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 ### Phase A semantic foundation (completed 2026-12-26)
 - Every canonical catalogue book has one current, persistent 768-dimensional `embeddinggemma-2` vector generated through Sarvam Token Factory from grounded title, author, subject and available description metadata.
 - Embeddings are versioned and content-hashed so missing or changed metadata is regenerated while unchanged records are skipped. Generation is batched, transactional, resumable and idempotent.
-- Exact semantic retrieval is verified as a backend audit capability for English and Hindi queries. User-facing semantic search, hybrid ranking, personalization, conversational discovery and recommendation UI remain later phases.
+- Exact semantic retrieval supports English and Hindi queries and now powers the user-facing grounded conversational discovery experience through Phases B–D.
 
 ### Phase B hybrid retrieval (completed 2026-12-26)
 - Authenticated discovery combines the existing catalogue keyword signals with exact semantic ranking over current `embeddinggemma-2` vectors using Reciprocal Rank Fusion.
@@ -60,7 +60,13 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 - The interpreter extracts semantic intent, reference books, interests, genres, language and supported availability/year/distance/fee constraints, then selects keyword, semantic or hybrid Phase B retrieval without changing the retrieval implementation.
 - Existing reading shelves and borrowing history are supplied when present; new readers receive cold-start results without invented preferences. Explicit constraints persist across follow-ups unless explicitly cleared.
 - Recommendations are restricted to retrieved canonical IDs. Returned metadata, availability and fees always come from BookAround; evidence must match stored candidate metadata, with deterministic grounded fallback when model evidence is invalid.
-- Phase C provides a backend API and evaluation tooling only. Conversation persistence, frontend integration, onboarding preferences and recommendation feeds remain separate milestones.
+- Phase C provides the stateless backend contract used by the Phase D frontend. Conversation persistence, onboarding preferences and recommendation feeds remain separate milestones.
+
+### Phase D discovery experience (completed 2026-12-26)
+- Authenticated readers can ask natural-language or exact catalogue questions, use multilingual starter prompts, and refine results through bounded follow-ups retained only in their current browser session.
+- Recommendation cards show canonical covers, titles, authors, grounded explanations and real copy count, minimum fee and nearest distance where available. Catalogue-only books remain visible and all cards link to the existing details and borrowing journey.
+- The UI clearly presents applied and unsupported constraints, loading, no-result and recoverable provider-error states. Reset aborts active work, and session changes remount the experience to prevent conversation leakage between readers.
+- Internal ranking diagnostics, prompts, token counts and raw model structures are not shown. Streaming, saved conversations, onboarding preferences and personalized feeds remain out of scope.
 
 ### P0
 - Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
