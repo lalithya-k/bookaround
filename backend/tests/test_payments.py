@@ -37,7 +37,7 @@ def accepted_paid_loan(client, suffix="paid", fee="125.50"):
     book = client.post(
         "/books",
         headers=owner_headers,
-        json={"isbn": f"isbn-{suffix}", "title": f"Payment Book {suffix}"},
+        json={"title": f"Payment Book {suffix}"},
     ).json()
     copy = client.post(
         "/copies",

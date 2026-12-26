@@ -315,10 +315,14 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .catalog-card p { margin-bottom: 18px; color: var(--muted); font-size: .82rem; }
 .card-link { display: flex; align-items: center; gap: 5px; color: var(--plum); font-size: .78rem; font-weight: 800; }
 .book-cover { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 220px; overflow: hidden; padding: 22px; background: #54306b; color: #fff; }
+.book-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; }
 .book-cover::after { position: absolute; content: ""; width: 150px; height: 150px; right: -55px; bottom: -60px; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; box-shadow: 0 0 0 22px rgba(255,255,255,.05), 0 0 0 44px rgba(255,255,255,.04); }
 .book-cover--0 { background: linear-gradient(145deg, #4c285f, #7b4195); }.book-cover--1 { background: linear-gradient(145deg, #295248, #4c8269); }.book-cover--2 { background: linear-gradient(145deg, #804032, #bc6b4f); }.book-cover--3 { background: linear-gradient(145deg, #334b70, #5679aa); }.book-cover--4 { background: linear-gradient(145deg, #6e5726, #a58a42); }
 .book-cover__mark { font-family: Georgia, serif; font-size: 1.2rem; font-weight: 800; opacity: .8; }.book-cover__title { position: relative; z-index: 1; max-width: 90%; font-family: Georgia, serif; font-size: 1.2rem; font-weight: 700; line-height: 1.15; }
 .book-cover--compact { flex: 0 0 72px; width: 72px; height: 96px; padding: 10px; border-radius: 5px; }.book-cover--compact .book-cover__mark { font-size: .8rem; }.book-cover--compact .book-cover__title { font-size: .63rem; }
+.book-description { max-width: 70ch; line-height: 1.65; color: var(--muted); }
+.subject-list { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1rem; }.subject-list span { padding: .35rem .65rem; border-radius: 999px; background: #f3eee8; font-size: .78rem; }
+.catalog-load-more { display: flex; justify-content: center; margin-top: 1.5rem; }.inline-search { display: flex; gap: .6rem; }.inline-search input { flex: 1; }
 
 .alert { margin: 0 0 22px; padding: 13px 15px; border: 1px solid; border-radius: 8px; font-size: .85rem; line-height: 1.45; }
 .alert--error { border-color: #e7bcb9; background: #fff3f1; color: #842f2a; }.alert--success { border-color: #b8dbc5; background: #f0faf3; color: #2c6644; }.alert--info { border-color: #c9d6e4; background: #f2f7fb; color: #35566f; }

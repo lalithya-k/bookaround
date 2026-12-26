@@ -72,10 +72,11 @@ export function StatusPill({ status }) {
   return <span className={`status-pill status-pill--${status.toLowerCase()}`}>{STATUS_LABELS[status] || status}</span>;
 }
 
-export function BookCover({ title = "bookaround", compact = false }) {
+export function BookCover({ title = "bookaround", coverUrl = null, compact = false }) {
   const hue = [...title].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
   return (
     <div className={`book-cover book-cover--${hue} ${compact ? "book-cover--compact" : ""}`}>
+      {coverUrl && <img src={coverUrl} alt={`Cover of ${title}`} loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
       <span className="book-cover__mark">b</span>
       <span className="book-cover__title">{title}</span>
     </div>

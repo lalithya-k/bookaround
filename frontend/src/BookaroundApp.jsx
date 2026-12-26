@@ -369,10 +369,14 @@ function HomePage({ token }) {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [offset, setOffset] = useState(0);
+  const pageSize = 24;
 
-  const loadBooks = useCallback(async (term = "") => {
+  const loadBooks = useCallback(async (term = "", nextOffset = 0) => {
     setLoading(true); setError("");
-    try { setBooks(await api(`/books${term ? `?search=${encodeURIComponent(term)}` : ""}`, { token })); }
+    const query = new URLSearchParams({ limit: String(pageSize), offset: String(nextOffset) });
+    if (term) query.set("search", term);
+    try { const page = await api(`/books?${query}`, { token }); setBooks((current) => nextOffset ? [...current, ...page] : page); setOffset(nextOffset); }
     catch (caught) { setError(caught.message); }
     finally { setLoading(false); }
   }, [token]);
@@ -394,9 +398,10 @@ function HomePage({ token }) {
       <Alert>{error}</Alert>
       {loading ? <Spinner label="Opening the shelves…" /> : books.length === 0 ? <EmptyState title="No books found" text="Try another title or author." /> :
         <div className="book-grid">{books.map((book) => <article className="catalog-card" key={book.book_id}>
-          <BookCover title={book.title} />
-          <div className="catalog-card__body"><small>{book.publication_year || "Community edition"}</small><h3>{book.title}</h3><p>{book.author || "Author not listed"}</p><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View nearby copies <Icon name="arrow" size={16} /></button></div>
+          <BookCover title={book.title} coverUrl={book.cover_url} />
+          <div className="catalog-card__body"><small>{book.publication_year || "Year unavailable"} · {book.metadata_source === "OPEN_LIBRARY" ? "Open Library" : "Community added"}</small><h3>{book.title}</h3><p>{book.author || "Author not listed"}</p><p>{book.available_copy_count ? `${book.available_copy_count} local ${book.available_copy_count === 1 ? "copy" : "copies"}` : "Catalogue only — no local copy yet"}</p><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book <Icon name="arrow" size={16} /></button></div>
         </article>)}</div>}
+      {!loading && books.length > 0 && books.length % pageSize === 0 && <div className="catalog-load-more"><Button variant="ghost" onClick={() => loadBooks(search.trim(), offset + pageSize)}>Load more books</Button></div>}
     </section>
   </>;
 }
@@ -441,7 +446,7 @@ function BookDetailsPage({ token, bookId }) {
   return <section className="content-section">
     <button className="back-link" onClick={() => go("/home")}>← Back to the shelf</button>
     <Alert type={message.type}>{message.text}</Alert>
-    {book && <div className="book-detail-head"><BookCover title={book.title} /><div><span className="eyebrow">Book details</span><h1>{book.title}</h1><p className="book-detail-head__author">by {book.author || "Unknown author"}</p><div className="meta-row">{book.isbn && <span>ISBN {book.isbn}</span>}{book.edition && <span>{book.edition}</span>}{book.page_length && <span>{book.page_length} pages</span>}</div></div></div>}
+    {book && <div className="book-detail-head"><BookCover title={book.title} coverUrl={book.cover_url} /><div><span className="eyebrow">Book details</span><h1>{book.title}</h1><p className="book-detail-head__author">by {book.authors?.join(", ") || book.author || "Unknown author"}</p><div className="meta-row">{(book.isbn_13 || book.isbn_10 || book.isbn) && <span>ISBN {book.isbn_13 || book.isbn_10 || book.isbn}</span>}{book.publication_year && <span>{book.publication_year}</span>}{book.languages?.length > 0 && <span>{book.languages.join(", ").toUpperCase()}</span>}</div>{book.description && <p className="book-description">{book.description}</p>}{book.subjects?.length > 0 && <div className="subject-list">{book.subjects.slice(0, 8).map((subject) => <span key={subject}>{subject}</span>)}</div>}</div></div>}
     <div className="section-heading copies-heading"><div><span className="eyebrow">Near you</span><h2>Available copies</h2></div><div className="compact-filters"><label>Within<select value={filters.distance} onChange={(event) => setFilters((f) => ({ ...f, distance: event.target.value }))}><option value="">Any distance</option><option value="2">2 km</option><option value="5">5 km</option><option value="10">10 km</option></select></label><label>Fee<select value={filters.fee} onChange={(event) => setFilters((f) => ({ ...f, fee: event.target.value }))}><option value="">Any fee</option><option value="0">Free only</option><option value="50">Up to ₹50</option><option value="100">Up to ₹100</option></select></label></div></div>
     {!loading && copies.length === 0 ? <EmptyState icon="pin" title="No available copies nearby" text="Try widening your filters or check back later." /> : <div className="copy-list">{copies.map((copy) => <article className="copy-card" key={copy.copy_id}>
       <div className="copy-card__icon"><Icon name="book" size={24} /></div><div className="copy-card__main"><StatusPill status={copy.status} /><h3>{copy.condition.replaceAll("_", " ").toLowerCase()}</h3><p><span><Icon name="pin" size={16} /> {copy.pickup_locality || "Public meetup"} · {copy.distance_km} km</span><span><Icon name="clock" size={16} /> Up to {copy.lending_days} days</span></p></div><strong className="copy-card__fee">{formatFee(copy.fee)}</strong><Button onClick={() => setRequest({ copyId: copy.copy_id, start: today(), end: futureDate(Math.min(7, copy.lending_days)) })}>Request</Button>
@@ -456,7 +461,9 @@ function LendPage({ token }) {
   const [form, setForm] = useState({ bookId: "", isbn: "", title: "", author: "", condition: "GOOD", fee: "0", lendingDays: "14", pickupLocality: "", pickupDetails: "" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
-  useEffect(() => { api("/books").then(setBooks).catch((error) => setMessage({ type: "error", text: error.message })); }, []);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const searchCatalog = useCallback((term = "") => api(`/books?limit=50${term ? `&search=${encodeURIComponent(term)}` : ""}`).then(setBooks).catch((error) => setMessage({ type: "error", text: error.message })), []);
+  useEffect(() => { searchCatalog(); }, [searchCatalog]);
   const change = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
   const submit = async (event) => {
     event.preventDefault(); setBusy(true); setMessage({ type: "", text: "" });
@@ -476,8 +483,8 @@ function LendPage({ token }) {
     <PageHeader eyebrow="Share a shelf" title="List a book" description="Make a physical copy available to readers near you." />
     <Alert type={message.type}>{message.text}</Alert>
     <form className="surface-form" onSubmit={submit}>
-      <div className="segmented"><button type="button" className={mode === "existing" ? "is-active" : ""} onClick={() => setMode("existing")}>Choose from catalog</button><button type="button" className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>Add a new book</button></div>
-      {mode === "existing" ? <label>Book<select required value={form.bookId} onChange={change("bookId")}><option value="">Select a book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label> : <div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div>}
+      <div className="segmented"><button type="button" className={mode === "existing" ? "is-active" : ""} onClick={() => setMode("existing")}>Choose from catalogue</button><button type="button" className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>Book not found</button></div>
+      {mode === "existing" ? <><label>Search catalogue<div className="inline-search"><input value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><Button type="button" variant="ghost" onClick={() => searchCatalog(catalogSearch.trim())}>Search</Button></div></label><label>Book<select required value={form.bookId} onChange={change("bookId")}><option value="">Select a matching book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label></> : <><Alert type="info">Only add a book after searching the catalogue. ISBN is validated and used to prevent duplicates.</Alert><div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div></>}
       <hr /><div className="form-grid"><label>Condition<select value={form.condition} onChange={change("condition")}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><label>Rental fee (₹)<input required min="0" step="0.01" type="number" value={form.fee} onChange={change("fee")} /></label><label>Maximum lending days<input required min="1" type="number" value={form.lendingDays} onChange={change("lendingDays")} /></label><label>Public pickup area<input required minLength="2" maxLength="120" value={form.pickupLocality} onChange={change("pickupLocality")} placeholder="Central Library, Indiranagar" /></label><label className="span-2">Exact meeting details <span>(private until acceptance)</span><textarea required minLength="5" maxLength="500" value={form.pickupDetails} onChange={change("pickupDetails")} placeholder="Meet beside the staffed information desk on the ground floor." /></label></div>
       <div className="form-note"><strong>Free loans are ready immediately after acceptance.</strong><span>Paid loans use secure Razorpay test-mode Checkout after the owner accepts.</span></div>
       <Button disabled={busy}>{busy ? "Listing…" : "List this copy"}</Button>

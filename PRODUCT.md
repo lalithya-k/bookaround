@@ -37,6 +37,13 @@ Two distinct users can list with a public pickup point, locate, request, accept,
 
 ## 4. Intelligent discovery
 
+### Catalogue foundation (completed 2026-12-26)
+- Open Library is the primary catalogue metadata source. BookAround persists canonical records locally; the provider API is not used as the runtime application database.
+- Catalogue records and locally available physical copies are distinct. One canonical `book_id` is reused by copies, loans and future shelves, reviews, notes and recommendations.
+- The initial catalogue contains 2,505 Open Library records across fiction, nonfiction, classics, self-help, science, technology, history and Indian literature, plus preserved community-added books.
+- Stored metadata includes authors, description where supplied, subjects, ISBN-10/13, cover URL, publication year, languages, external source identity and provenance. Missing source metadata remains missing rather than being generated.
+- Embeddings, semantic search and recommendations remain explicitly out of scope for this milestone; the stored description/authors/subjects fields are ready for those future pipelines.
+
 ### P0
 - Onboard readers by selecting preferred genres and a few books; allow preferences to be updated.
 - Provide a Netflix-style personalized feed with book carousels: based on interests, because you liked, similar to previous reads, available nearby, and popular among followed readers where data exists.
@@ -108,7 +115,7 @@ Complex payment settlement, delivery logistics, interactive maps, crowdsourced p
 ## 11. Open product decisions
 - Payment provider, test versus live mode, refund/cancellation policy, deposits and lender settlement model.
 - Default nearby radius remains open. Reader location selection uses Geoapify area search without an interactive map; lender pickup instructions remain separately entered and privacy-scoped.
-- Book metadata/catalog source and semantic retrieval approach, subject to repository audit.
+- Semantic retrieval approach remains open. Catalogue source is resolved: Open Library with local persistence, source attribution and controlled manual fallback.
 - Authentication and privacy defaults, based on existing implementation.
 - Exact onboarding selection count and rating scale.
 - Whether P1 voice recall and spaced repetition can be promoted to P0 after the audit.

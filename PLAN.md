@@ -20,6 +20,16 @@ Earlier project discussions describe FastAPI, psycopg, PostgreSQL and React/Vite
 
 Timebox: remaining hours today; aim for one working vertical slice first, then close gaps. Do not spend the day redesigning the backend.
 
+## 3A. Day 2 catalogue foundation (completed Dec 26)
+
+- [x] Preserve canonical book IDs and physical-copy/loan relationships through additive migration `008_persistent_catalogue.sql`.
+- [x] Add normalized authors, descriptions, subjects, ISBN-10/13, covers, languages, external identity and source provenance with uniqueness and search/availability indexes.
+- [x] Implement a resumable, throttled, retrying, idempotent Open Library batch importer across eight planned categories.
+- [x] Persist 2,505 unique Open Library books; merge/skip 895 duplicate source/ISBN matches without committing raw data.
+- [x] Integrate paginated catalogue search, metadata-rich details, cover fallback, local-copy counts, lender catalogue selection and controlled manual add.
+- [x] Verify bounded replay idempotency, metadata completeness, migration compatibility, P2P regression, frontend lint and production build.
+- [ ] Implement embeddings, semantic retrieval and personalized/AI discovery in a later approved milestone.
+
 ### D1.1 — Identity and data integrity
 - [ ] Inspect existing user and authentication implementation. Add minimal secure authentication if absent; derive acting user server-side, never trust a client-supplied user ID for authorization.
 - [ ] Verify canonical books, physical copies, ownership, condition, rental fee, location, availability and loan dates. Add only necessary migrations, constraints and indexes.
