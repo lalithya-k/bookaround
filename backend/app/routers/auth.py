@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 
 from app.database import get_connection
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.user import UserResponse
+from app.services.auth_limits import check_auth_limit
 from app.security import (
     CurrentUser,
     create_access_token,
@@ -15,7 +16,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(credentials: LoginRequest):
+def login(credentials: LoginRequest, request: Request):
+    check_auth_limit(request, "login", limit=20)
     email = str(credentials.email).lower()
 
     with get_connection() as conn:

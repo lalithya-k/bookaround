@@ -1,16 +1,39 @@
-# React + Vite
+# BookAround frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React/Vite SPA. The active entrypoint is `src/BookaroundApp.jsx`; the obsolete prototype has been removed. Canonical catalogue, borrowing, discovery, community, companion, memories and voice use the shared `src/api.js` client.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From this directory:
 
-## React Compiler
+```powershell
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Copy `.env.example` to `.env` to customize `VITE_API_URL` (default `http://127.0.0.1:8000`). Vite settings are public: never add database, JWT, Sarvam or Razorpay secrets here. Configure the FastAPI origin allowlist separately. See [root README](../README.md) for backend/database setup and product limitations.
 
-## Expanding the Oxlint configuration
+## Production and checks
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```powershell
+npm run lint
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173
+```
+
+Browser scripts use a running production preview and local Chromium remote-debugging endpoint. Set `BOOKAROUND_APP_URL=http://127.0.0.1:4173` and `BOOKAROUND_BROWSER_URL` to the endpoint. Recording tests require a disposable Chromium profile launched with `--headless=new --remote-debugging-port=9223 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`.
+
+```powershell
+npm run test:polish-ui
+npm run test:discovery-ui
+npm run test:bookshelf-ui
+npm run test:companion-ui
+npm run test:memories-ui
+npm run test:reading-voice-ui
+```
+
+These tests mock HTTP boundaries; voice still uses real browser media conversion/playback. Run `python -m app.services.evaluate_social` from `backend` with `BOOKAROUND_SOCIAL_LEGACY_UI=1` for real multi-user API/PostgreSQL, P2P and location browser checks against disposable data. `test:social-ui` is its internal entrypoint and requires the evaluator fixture, not the application database.
+
+Discover/companion: Enter submits, Shift+Enter adds a newline; IME composition never submits early. Review/comment/memory editors remain multiline. Search normalization belongs to the backend; original voice transcripts and conversation text remain available for review. API 401/session changes clear private UI; temporary API restoration failures offer retry. Sign-in sessions remain in local storage, so separate test readers need separate browser storage contexts.
+
+See [Phase 6 audit](../PHASE6_AUDIT.md) for findings, actual verification and the release rehearsal. No production deployment is implied by a successful build.

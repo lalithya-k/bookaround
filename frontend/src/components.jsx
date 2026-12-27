@@ -1,4 +1,5 @@
 /* oxlint-disable react/only-export-components -- shared display formatters live with the UI primitives */
+import { useEffect, useRef, useState } from "react";
 const ICONS = {
   home: "M3 11.5 12 4l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z",
   search: "M11 4a7 7 0 1 0 4.9 12l4.1 4.1 1.1-1.1-4.1-4.1A7 7 0 0 0 11 4z",
@@ -27,6 +28,32 @@ export function Button({ variant = "primary", className = "", children, ...props
 export function Alert({ type = "error", children }) {
   if (!children) return null;
   return <div className={`alert alert--${type}`} role={type === "error" ? "alert" : "status"}>{children}</div>;
+}
+
+export function ModalBackdrop({ children, onClose, busy = false, ...props }) {
+  const root = useRef(null);
+  const close = useRef(onClose);
+  const pending = useRef(busy);
+  useEffect(() => { close.current = onClose; pending.current = busy; }, [onClose, busy]);
+  useEffect(() => {
+    const previous = document.activeElement;
+    const element = root.current;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusable = () => [...element.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(item => item.getClientRects().length);
+    (focusable()[0] || element).focus();
+    const keys = (event) => {
+      if (event.key === "Escape" && !pending.current && close.current) { event.preventDefault(); close.current(); }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (!items.length) { event.preventDefault(); element.focus(); return; }
+      if (event.shiftKey && (document.activeElement === items[0] || !element.contains(document.activeElement))) { event.preventDefault(); items.at(-1).focus(); }
+      else if (!event.shiftKey && (document.activeElement === items.at(-1) || !element.contains(document.activeElement))) { event.preventDefault(); items[0].focus(); }
+    };
+    document.addEventListener("keydown", keys);
+    return () => { document.removeEventListener("keydown", keys); document.body.style.overflow = overflow; if (previous?.isConnected) previous.focus(); };
+  }, []);
+  return <div className="modal-backdrop" ref={root} tabIndex="-1" {...props}>{children}</div>;
 }
 
 export function EmptyState({ icon = "book", title, text, action }) {
@@ -73,10 +100,11 @@ export function StatusPill({ status }) {
 }
 
 export function BookCover({ title = "bookaround", coverUrl = null, compact = false }) {
+  const [failedUrl, setFailedUrl] = useState(null);
   const hue = [...title].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
   return (
     <div className={`book-cover book-cover--${hue} ${compact ? "book-cover--compact" : ""}`}>
-      {coverUrl && <img src={coverUrl} alt={`Cover of ${title}`} loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />}
+      {coverUrl && failedUrl !== coverUrl && <img key={coverUrl} src={coverUrl} alt={`Cover of ${title}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedUrl(coverUrl)} />}
       <span className="book-cover__mark">b</span>
       <span className="book-cover__title">{title}</span>
     </div>

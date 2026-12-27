@@ -127,6 +127,7 @@ export function ReadingRecorder({ token, bookId, disabled, onTranscript }) {
     }catch(caught){if(id===attempt.current){setError(caught.message);setPhase('error');}}
   };
   const start = async () => {
+    if (!['idle','error','review'].includes(phase) || disabled) return;
     const id=++attempt.current;setError('');setPreview('');wav.current=null;setCanRetry(false);setPhase('permission');stopAudio();
     try {
       const media=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -136,7 +137,7 @@ export function ReadingRecorder({ token, bookId, disabled, onTranscript }) {
       recorder.current=new MediaRecorder(media,mime ? {mimeType:mime} : undefined);
       const chunks=[];
       recorder.current.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
-      recorder.current.onerror=()=>{if(id===attempt.current){cleanup();setError('Recording failed. Please retry, or type your message.');setPhase('error');}};
+      recorder.current.onerror=()=>{if(id===attempt.current){recorder.current.onstop=null;cleanup();setError('Recording failed. Please retry, or type your message.');setPhase('error');}};
       recorder.current.onstop=async()=>{
         cleanup();if(id!==attempt.current)return;setPhase('processing');
         try {

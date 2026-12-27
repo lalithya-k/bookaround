@@ -2,6 +2,26 @@
   min-height: 100vh;
 }
 
+html { scrollbar-gutter: stable; }
+.catalog-status { min-height: 54px; }
+textarea { font: inherit; }
+:focus-visible { outline: 3px solid #783889; outline-offset: 3px; }
+.app-content:focus { outline: none; }
+.skip-link { position: fixed; top: -100px; left: 16px; z-index: 200; padding: 12px; background: white; color: #542c60; }
+.skip-link:focus { top: 12px; }
+.modal { max-height: 90dvh; overflow-y: auto; }
+.modal__actions { flex-wrap: wrap; }
+.catalog-card, .book-detail-head > div, .discovery-card__body, .page-header > div { min-width: 0; overflow-wrap: anywhere; }
+.message-bubble p, .conversation-strip p, .discovery-response h2 { white-space: pre-wrap; overflow-wrap: anywhere; }
+.discovery-card__author { color: var(--muted); font-size: .8rem; }
+.discovery-card__reason { white-space: pre-wrap; line-height: 1.6; font-size: .85rem; }
+.discovery-card__reason > span { display: block; font-weight: 700; }
+.form-stack small { color: #65596b; font-size: .78rem; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
 body {
   margin: 0;
   font-family: Arial, Helvetica, sans-serif;

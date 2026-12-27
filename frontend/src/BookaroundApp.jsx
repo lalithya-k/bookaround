@@ -1,22 +1,25 @@
 /* oxlint-disable react/set-state-in-effect -- effects intentionally initiate remote resource loading */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { submitOnEnter } from "./forms";
 import heroArt from "./assets/hero.png";
 import ReadingCompanion from "./ReadingCompanion";
 import ReadingMemories from "./ReadingMemories";
 import { BookReviews, CommunityHub, PublicReader, ReaderSettings, ShelfVisibility } from './CommunitySocial';
 import {
-  Alert, BookCover, Button, EmptyState, Icon, PageHeader, Spinner,
+  Alert, BookCover, Button, EmptyState, Icon, ModalBackdrop, PageHeader, Spinner,
   StatusPill, formatDate, formatFee,
 } from "./components";
 import "./App.css";
 
 const TOKEN_KEY = "bookaround_access_token";
-const today = () => new Date().toISOString().slice(0, 10);
+const localDate = (value) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+const today = () => localDate(new Date());
+const nextDay = (value) => { const date = new Date(`${value}T12:00:00`); date.setDate(date.getDate() + 1); return localDate(date); };
 const futureDate = (days) => {
   const value = new Date();
   value.setDate(value.getDate() + days);
-  return value.toISOString().slice(0, 10);
+  return localDate(value);
 };
 
 function loadRazorpayCheckout() {
@@ -34,7 +37,7 @@ function loadRazorpayCheckout() {
     script.async = true;
     script.dataset.bookaroundRazorpay = "true";
     script.onload = resolve;
-    script.onerror = () => reject(new Error("Unable to load Razorpay Checkout."));
+    script.onerror = () => { script.remove(); reject(new Error("Unable to load Razorpay Checkout. Please retry.")); };
     document.head.appendChild(script);
   });
 }
@@ -66,16 +69,17 @@ function LocationPicker({ value, onChange }) {
 
   useEffect(() => {
     const trimmed = query.trim();
+    const id = ++requestId.current;
     if (value?.name === trimmed || trimmed.length < 3) {
-      setResults([]);
+      setResults([]); setLoading(false);
       return undefined;
     }
-    const id = ++requestId.current;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
       setStatus("");
       try {
-        const matches = await api(`/locations/search?q=${encodeURIComponent(trimmed)}`);
+        const matches = await api(`/locations/search?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal });
         if (id !== requestId.current) return;
         setResults(matches);
         if (matches.length === 0) setStatus("No locations found. Try a nearby locality, city or PIN code.");
@@ -85,7 +89,7 @@ function LocationPicker({ value, onChange }) {
         if (id === requestId.current) setLoading(false);
       }
     }, 400);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); requestId.current = id + 1; };
   }, [query, value?.name]);
 
   const choose = (location) => {
@@ -124,9 +128,9 @@ function LocationPicker({ value, onChange }) {
     <label>Locality, city or PIN code
       <div className="location-search"><input required value={query} onChange={(event) => { setQuery(event.target.value); onChange(null); }} placeholder="Start typing, for example Indiranagar" autoComplete="off" />{loading && <span className="spinner spinner--small" />}</div>
     </label>
-    {results.length > 0 && <div className="location-results" role="listbox">{results.map((location) => <button type="button" role="option" key={`${location.latitude}-${location.longitude}`} onClick={() => choose(location)}><Icon name="pin" size={16} /><span>{location.name}</span></button>)}</div>}
+    {results.length > 0 && <div className="location-results" aria-label="Location suggestions">{results.map((location) => <button type="button" key={`${location.latitude}-${location.longitude}`} onClick={() => choose(location)}><Icon name="pin" size={16} /><span>{location.name}</span></button>)}</div>}
     <button type="button" className="text-button" onClick={locate} disabled={loading}><Icon name="pin" size={16} /> Use my current location</button>
-    {status && <small>{status}</small>}
+    {status && <small role="status">{status}</small>}
     <small className="location-attribution">Location data © OpenStreetMap contributors, powered by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a>.</small>
   </div>;
 }
@@ -143,6 +147,7 @@ function AuthPage({ onAuthenticated }) {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -187,19 +192,19 @@ function AuthPage({ onAuthenticated }) {
       <section className="auth-panel">
         <div className="auth-card">
           <div className="auth-tabs" role="tablist">
-            <button className={mode === "login" ? "is-active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
-            <button className={mode === "register" ? "is-active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
+            <button role="tab" aria-selected={mode === "login"} disabled={busy} className={mode === "login" ? "is-active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
+            <button role="tab" aria-selected={mode === "register"} disabled={busy} className={mode === "register" ? "is-active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
           </div>
           <h2>{mode === "login" ? "Welcome back" : "Join bookaround"}</h2>
           <p>{mode === "login" ? "Continue your reading journey." : "Create your reader profile in a minute."}</p>
           <Alert>{error}</Alert>
           <form className="form-stack" onSubmit={submit}>
             {mode === "register" && <>
-              <label>Full name<input required value={form.name} onChange={update("name")} placeholder="Ananya Rao" /></label>
-              <label>Username<input required minLength="3" pattern="[a-z0-9_]+" value={form.username} onChange={update("username")} placeholder="ananya_reads" /></label>
+              <label>Full name<input required maxLength="100" autoComplete="name" value={form.name} onChange={update("name")} placeholder="Ananya Rao" /></label>
+              <label>Username<input required minLength="3" maxLength="30" pattern="[a-z0-9_]+" aria-describedby="username-help" autoComplete="username" value={form.username} onChange={update("username")} placeholder="ananya_reads" /><small id="username-help">3–30 lowercase letters, numbers or underscores.</small></label>
             </>}
             <label>Email address<input required type="email" value={form.email} onChange={update("email")} placeholder="you@example.com" autoComplete="email" /></label>
-            <label>Password<input required type="password" minLength="8" value={form.password} onChange={update("password")} placeholder="At least 8 characters" autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>
+            <label>Password<input required type="password" minLength={mode === "register" ? 8 : 1} maxLength="128" aria-describedby={mode === "register" ? "password-help" : undefined} value={form.password} onChange={update("password")} placeholder={mode === "register" ? "8–128 characters" : "Your password"} autoComplete={mode === "login" ? "current-password" : "new-password"} />{mode === "register" && <small id="password-help">8–128 characters. Spaces and Unicode are allowed.</small>}</label>
             {mode === "register" && <fieldset className="location-fields">
               <legend>Location for nearby books</legend>
               <LocationPicker value={form.location} onChange={(location) => setForm((current) => ({ ...current, location }))} />
@@ -219,9 +224,10 @@ const navItems = [
 ];
 
 function AppShell({ path: currentPath, user, onLogout, children }) {
-  const path=currentPath.startsWith('/readers/') ? '/community' : currentPath;
+  const path=currentPath.startsWith('/readers/') || currentPath.startsWith('/memories') ? '/community' : currentPath;
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); document.getElementById("main-content")?.focus({ preventScroll: true }); }, [currentPath]);
   return (
-    <div className="app-shell">
+    <div className="app-shell"><a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
       <aside className="sidebar">
         <a className="brand" href="#/home"><span className="brand__mark">b</span>bookaround</a>
         <nav>{navItems.map(([href, icon, label]) => (
@@ -235,7 +241,7 @@ function AppShell({ path: currentPath, user, onLogout, children }) {
         </div>
       </aside>
       <div className="mobile-bar"><a className="brand" href="#/home"><span className="brand__mark">b</span>bookaround</a><a className="mobile-lend" href="#/lend"><Icon name="plus" /> List</a></div>
-      <div className="app-content">{children}</div>
+      <main className="app-content" id="main-content" tabIndex="-1">{children}</main>
       <nav className="mobile-nav">{navItems.map(([href, icon, label]) => (
         <a key={href} href={`#${href}`} className={path.startsWith(href) ? "is-active" : ""}><Icon name={icon} size={19} /><span>{label}</span></a>
       ))}</nav>
@@ -258,6 +264,10 @@ function VoiceSearch({ token, onTranscript }) {
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const recordingAttempt = useRef(0);
+  const requestingMic = useRef(false);
+  const [permissionPending, setPermissionPending] = useState(false);
+  const uploadRequest = useRef(null);
 
   const releaseMicrophone = () => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -267,6 +277,7 @@ function VoiceSearch({ token, onTranscript }) {
   };
 
   const uploadRecording = async (blob, mimeType) => {
+    const attempt = recordingAttempt.current;
     if (!blob.size) {
       setMessage({ type: "error", text: "No audio was captured. Please try again." });
       return;
@@ -283,15 +294,17 @@ function VoiceSearch({ token, onTranscript }) {
       const form = new FormData();
       form.append("file", blob, `voice-search.${extension}`);
       form.append("language_code", language);
-      const result = await api("/voice/transcribe", { method: "POST", token, body: form });
+      uploadRequest.current = new AbortController();
+      const result = await api("/voice/transcribe", { method: "POST", token, body: form, signal: uploadRequest.current.signal });
+      if (attempt !== recordingAttempt.current) return;
       const transcript = result.transcript?.trim();
       if (!transcript) throw new Error("No speech was detected. Please try again.");
       await onTranscript(transcript);
       setMessage({ type: "success", text: `Searching for “${transcript}”` });
     } catch (caught) {
-      setMessage({ type: "error", text: caught.message });
+      if (attempt === recordingAttempt.current) setMessage({ type: "error", text: caught.message });
     } finally {
-      setTranscribing(false);
+      if (attempt === recordingAttempt.current) setTranscribing(false);
     }
   };
 
@@ -301,14 +314,18 @@ function VoiceSearch({ token, onTranscript }) {
   };
 
   const startRecording = async () => {
+    if (requestingMic.current || recorderRef.current || transcribing) return;
+    const attempt = ++recordingAttempt.current;
     setMessage({ type: "", text: "" });
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setMessage({ type: "error", text: "Voice search is not supported in this browser." });
       return;
     }
 
+    requestingMic.current = true; setPermissionPending(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (attempt !== recordingAttempt.current) { stream.getTracks().forEach(track => track.stop()); return; }
       streamRef.current = stream;
       const preferredType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"]
         .find((type) => MediaRecorder.isTypeSupported(type));
@@ -316,7 +333,7 @@ function VoiceSearch({ token, onTranscript }) {
       recorderRef.current = recorder;
       chunksRef.current = [];
       recorder.ondataavailable = ({ data }) => { if (data.size) chunksRef.current.push(data); };
-      recorder.onerror = () => setMessage({ type: "error", text: "Recording failed. Please try again." });
+      recorder.onerror = () => { recorder.onstop = null; releaseMicrophone(); recorderRef.current = null; setRecording(false); setMessage({ type: "error", text: "Recording failed. Please try again." }); };
       recorder.onstop = () => {
         const mimeType = recorder.mimeType || preferredType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: mimeType });
@@ -330,16 +347,18 @@ function VoiceSearch({ token, onTranscript }) {
       setRecording(true);
       timerRef.current = window.setTimeout(stopRecording, MAX_RECORDING_MS);
     } catch (caught) {
+      if (attempt !== recordingAttempt.current) return;
       releaseMicrophone();
       const denied = caught?.name === "NotAllowedError" || caught?.name === "SecurityError";
       setMessage({
         type: "error",
         text: denied ? "Microphone permission was denied. Allow access and try again." : "Unable to start the microphone.",
       });
-    }
+    } finally { requestingMic.current = false; if (attempt === recordingAttempt.current) setPermissionPending(false); }
   };
 
   useEffect(() => () => {
+    recordingAttempt.current++; uploadRequest.current?.abort();
     const recorder = recorderRef.current;
     if (recorder) {
       recorder.onstop = null;
@@ -356,7 +375,7 @@ function VoiceSearch({ token, onTranscript }) {
       type="button"
       className={`mic-button ${recording ? "is-recording" : ""}`}
       onClick={recording ? stopRecording : startRecording}
-      disabled={transcribing}
+      disabled={transcribing || permissionPending}
       aria-label={recording ? "Stop voice recording" : "Start voice search"}
       title={recording ? "Stop recording" : "Search by voice"}
     >
@@ -374,18 +393,31 @@ function HomePage({ token }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
+  const [activeSearch, setActiveSearch] = useState("");
+  const [loadingTerm, setLoadingTerm] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const requestRef = useRef({ id: 0, controller: null, term: null });
   const pageSize = 24;
 
   const loadBooks = useCallback(async (term = "", nextOffset = 0) => {
-    setLoading(true); setError("");
+    if (requestRef.current.controller && requestRef.current.term === term) return;
+    requestRef.current.controller?.abort();
+    const id = requestRef.current.id + 1;
+    const controller = new AbortController();
+    requestRef.current = { id, controller, term };
+    setLoading(true); setLoadingTerm(term); setError("");
     const query = new URLSearchParams({ limit: String(pageSize), offset: String(nextOffset) });
     if (term) query.set("search", term);
-    try { const page = await api(`/books?${query}`, { token }); setBooks((current) => nextOffset ? [...current, ...page] : page); setOffset(nextOffset); }
-    catch (caught) { setError(caught.message); }
-    finally { setLoading(false); }
+    try {
+      const page = await api(`/books?${query}`, { token, signal: controller.signal });
+      if (id !== requestRef.current.id) return;
+      setBooks((current) => nextOffset ? [...current, ...page] : page);
+      setOffset(nextOffset); setActiveSearch(term); setHasMore(page.length === pageSize);
+    } catch (caught) { if (id === requestRef.current.id && caught.name !== "AbortError") setError(caught.message); }
+    finally { if (id === requestRef.current.id) { setLoading(false); requestRef.current.controller = null; } }
   }, [token]);
 
-  useEffect(() => { loadBooks(); }, [loadBooks]);
+  useEffect(() => { loadBooks(); return () => { requestRef.current.id++; requestRef.current.controller?.abort(); requestRef.current.controller = null; }; }, [loadBooks]);
 
   return <>
     <section className="hero">
@@ -395,17 +427,18 @@ function HomePage({ token }) {
     <section className="content-section">
       <div className="section-heading"><div><span className="eyebrow">The community shelf</span><h2>Explore all books</h2></div>
         <div className="catalog-search">
-          <form className="search-box" onSubmit={(event) => { event.preventDefault(); loadBooks(search.trim()); }}><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title or author" /><button>Search</button></form>
+          <form className="search-box" onSubmit={(event) => { event.preventDefault(); loadBooks(search.trim()); }}><Icon name="search" /><input aria-label="Search catalogue" maxLength="500" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><button disabled={loading && loadingTerm === search.trim()}>Search</button></form>
           <VoiceSearch token={token} onTranscript={async (transcript) => { setSearch(transcript); await loadBooks(transcript); }} />
         </div>
       </div>
-      <Alert>{error}</Alert>
-      {loading ? <Spinner label="Opening the shelves…" /> : books.length === 0 ? <EmptyState title="No books found" text="Try another title or author." /> :
+      <div className="catalog-status"><Alert>{error}</Alert>
+      {loading && <Spinner label="Opening the shelves…" />}</div>
+      {!loading && !error && books.length === 0 ? <EmptyState title="No books found" text="Try another title, author, subject or ISBN." /> :
         <div className="book-grid">{books.map((book) => <article className="catalog-card" key={book.book_id}>
           <BookCover title={book.title} coverUrl={book.cover_url} />
           <div className="catalog-card__body"><small>{book.publication_year || "Year unavailable"} · {book.metadata_source === "OPEN_LIBRARY" ? "Open Library" : "Community added"}</small><h3>{book.title}</h3><p>{book.author || "Author not listed"}</p><p>{book.available_copy_count ? `${book.available_copy_count} local ${book.available_copy_count === 1 ? "copy" : "copies"}` : "Catalogue only — no local copy yet"}</p><ShelfQuickAction token={token} bookId={book.book_id} /><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book <Icon name="arrow" size={16} /></button></div>
         </article>)}</div>}
-      {!loading && books.length > 0 && books.length % pageSize === 0 && <div className="catalog-load-more"><Button variant="ghost" onClick={() => loadBooks(search.trim(), offset + pageSize)}>Load more books</Button></div>}
+      {!loading && hasMore && <div className="catalog-load-more"><Button variant="ghost" onClick={() => loadBooks(activeSearch, offset + pageSize)}>Load more books</Button></div>}
     </section>
   </>;
 }
@@ -418,30 +451,36 @@ function BookDetailsPage({ token, bookId }) {
   const [request, setRequest] = useState({ copyId: null, start: today(), end: futureDate(7) });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const loadRequest = useRef(null);
+  const cachedBook = useRef(null);
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const load = useCallback(async () => {
+    loadRequest.current?.abort();
+    const controller = new AbortController(); loadRequest.current = controller;
     setLoading(true); setCopyError(''); setMessage({ type: "", text: "" });
     const query = new URLSearchParams();
     if (filters.distance) query.set("max_distance_km", filters.distance);
     if (filters.fee) query.set("max_fee", filters.fee);
     try {
       const [bookResult, copyResult] = await Promise.allSettled([
-        api(`/books/${bookId}`, { token }),
-        api(`/books/${bookId}/copies${query.size ? `?${query}` : ""}`, { token }),
+        cachedBook.current ? Promise.resolve(cachedBook.current) : api(`/books/${bookId}`, { token, signal: controller.signal }),
+        api(`/books/${bookId}/copies${query.size ? `?${query}` : ""}`, { token, signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       if(bookResult.status==='rejected')throw bookResult.reason;
+      cachedBook.current = bookResult.value;
       setBook(bookResult.value);
       if(copyResult.status==='fulfilled')setCopies(copyResult.value);
       else {setCopies([]);setCopyError(copyResult.reason.message);}
-    } catch (caught) { setMessage({ type: "error", text: caught.message }); }
-    finally { setLoading(false); }
+    } catch (caught) { if (!controller.signal.aborted) setMessage({ type: "error", text: caught.message }); }
+    finally { if (!controller.signal.aborted) setLoading(false); }
   }, [bookId, filters.distance, filters.fee, token]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => loadRequest.current?.abort(); }, [load]);
 
   const sendRequest = async (event) => {
-    event.preventDefault(); setBusy(true); setMessage({ type: "", text: "" });
+    event.preventDefault(); if (busy) return; setBusy(true); setMessage({ type: "", text: "" });
     try {
       const loan = await api("/borrows", { method: "POST", token, body: { copy_id: request.copyId, start_date: request.start, end_date: request.end } });
       setRequest((current) => ({ ...current, copyId: null }));
@@ -460,7 +499,7 @@ function BookDetailsPage({ token, bookId }) {
       <div className="copy-card__icon"><Icon name="book" size={24} /></div><div className="copy-card__main"><StatusPill status={copy.status} /><h3>{copy.condition.replaceAll("_", " ").toLowerCase()}</h3><p><span><Icon name="pin" size={16} /> {copy.pickup_locality || "Public meetup"} · {copy.distance_km} km</span><span><Icon name="clock" size={16} /> Up to {copy.lending_days} days</span></p></div><strong className="copy-card__fee">{formatFee(copy.fee)}</strong><Button onClick={() => setRequest({ copyId: copy.copy_id, start: today(), end: futureDate(Math.min(7, copy.lending_days)) })}>Request</Button>
     </article>)}</div>}
     {book && <BookReviews key={`${token}-${bookId}`} token={token} bookId={bookId} />}
-    {request.copyId && <div className="modal-backdrop" onMouseDown={() => !busy && setRequest((current) => ({ ...current, copyId: null }))}><form className="modal" onSubmit={sendRequest} onMouseDown={(event) => event.stopPropagation()}><span className="eyebrow">Borrow request</span><h2>Choose your reading dates</h2><p>The owner will confirm these exact dates before handover.</p><div className="field-row"><label>Start date<input required type="date" min={today()} value={request.start} onChange={(event) => setRequest((r) => ({ ...r, start: event.target.value }))} /></label><label>End date<input required type="date" min={futureDate(1)} value={request.end} onChange={(event) => setRequest((r) => ({ ...r, end: event.target.value }))} /></label></div><div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setRequest((r) => ({ ...r, copyId: null }))}>Cancel</Button><Button disabled={busy}>{busy ? "Sending…" : "Send request"}</Button></div></form></div>}
+    {request.copyId && <ModalBackdrop busy={busy} onClose={() => setRequest(current => ({ ...current, copyId: null }))} onMouseDown={() => !busy && setRequest((current) => ({ ...current, copyId: null }))}><form className="modal" role="dialog" aria-modal="true" aria-label="Borrow request" onSubmit={sendRequest} onMouseDown={(event) => event.stopPropagation()}><span className="eyebrow">Borrow request</span><h2>Choose your reading dates</h2><p>The owner will confirm these exact dates before handover.</p><div className="field-row"><label>Start date<input required type="date" min={today()} value={request.start} onChange={(event) => setRequest((r) => ({ ...r, start: event.target.value }))} /></label><label>End date<input required type="date" min={nextDay(request.start || today())} value={request.end} onChange={(event) => setRequest((r) => ({ ...r, end: event.target.value }))} /></label></div><div className="modal__actions"><Button type="button" variant="ghost" disabled={busy} onClick={() => setRequest((r) => ({ ...r, copyId: null }))}>Cancel</Button><Button disabled={busy}>{busy ? "Sending…" : "Send request"}</Button></div></form></ModalBackdrop>}
   </section>;
 }
 
@@ -471,11 +510,21 @@ function LendPage({ token }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const [catalogSearch, setCatalogSearch] = useState("");
-  const searchCatalog = useCallback((term = "") => api(`/books?limit=50${term ? `&search=${encodeURIComponent(term)}` : ""}`).then(setBooks).catch((error) => setMessage({ type: "error", text: error.message })), []);
-  useEffect(() => { searchCatalog(); }, [searchCatalog]);
+  const [searching, setSearching] = useState(false);
+  const catalogRequest = useRef(null);
+  const searchCatalog = useCallback(async (term = "") => {
+    catalogRequest.current?.abort();
+    const controller = new AbortController(); catalogRequest.current = controller;
+    setSearching(true); setMessage({ type: "", text: "" });
+    try { const page = await api(`/books?limit=50${term ? `&search=${encodeURIComponent(term)}` : ""}`, { signal: controller.signal });
+      if (!controller.signal.aborted) { setBooks(page); setForm(current => ({ ...current, bookId: "" })); }
+    } catch (error) { if (!controller.signal.aborted) setMessage({ type: "error", text: error.message }); }
+    finally { if (!controller.signal.aborted) setSearching(false); }
+  }, []);
+  useEffect(() => { searchCatalog(); return () => catalogRequest.current?.abort(); }, [searchCatalog]);
   const change = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
   const submit = async (event) => {
-    event.preventDefault(); setBusy(true); setMessage({ type: "", text: "" });
+    event.preventDefault(); if (busy) return; setBusy(true); setMessage({ type: "", text: "" });
     try {
       let bookId = Number(form.bookId);
       if (mode === "new") {
@@ -493,10 +542,10 @@ function LendPage({ token }) {
     <Alert type={message.type}>{message.text}</Alert>
     <form className="surface-form" onSubmit={submit}>
       <div className="segmented"><button type="button" className={mode === "existing" ? "is-active" : ""} onClick={() => setMode("existing")}>Choose from catalogue</button><button type="button" className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>Book not found</button></div>
-      {mode === "existing" ? <><label>Search catalogue<div className="inline-search"><input value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><Button type="button" variant="ghost" onClick={() => searchCatalog(catalogSearch.trim())}>Search</Button></div></label><label>Book<select required value={form.bookId} onChange={change("bookId")}><option value="">Select a matching book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label></> : <><Alert type="info">Only add a book after searching the catalogue. ISBN is validated and used to prevent duplicates.</Alert><div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div></>}
+      {mode === "existing" ? <><label>Search catalogue<div className="inline-search"><input onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); if (!searching && !event.repeat) searchCatalog(catalogSearch.trim()); } }} value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><Button type="button" variant="ghost" disabled={searching} onClick={() => searchCatalog(catalogSearch.trim())}>{searching ? "Searching…" : "Search"}</Button></div></label><small>Search matches up to 50 books. Refine your query if needed.</small>{!searching && books.length === 0 && <Alert type="info">No matching catalogue books. Try another search before adding a book.</Alert>}<label>Book<select required disabled={searching} value={form.bookId} onChange={change("bookId")}><option value="">Select a matching book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label></> : <><Alert type="info">Only add a book after searching the catalogue. ISBN is validated and used to prevent duplicates.</Alert><div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div></>}
       <hr /><div className="form-grid"><label>Condition<select value={form.condition} onChange={change("condition")}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><label>Rental fee (₹)<input required min="0" step="0.01" type="number" value={form.fee} onChange={change("fee")} /></label><label>Maximum lending days<input required min="1" type="number" value={form.lendingDays} onChange={change("lendingDays")} /></label><label>Public pickup area<input required minLength="2" maxLength="120" value={form.pickupLocality} onChange={change("pickupLocality")} placeholder="Central Library, Indiranagar" /></label><label className="span-2">Exact meeting details <span>(private until acceptance)</span><textarea required minLength="5" maxLength="500" value={form.pickupDetails} onChange={change("pickupDetails")} placeholder="Meet beside the staffed information desk on the ground floor." /></label></div>
       <div className="form-note"><strong>Free loans are ready immediately after acceptance.</strong><span>Paid loans use secure Razorpay test-mode Checkout after the owner accepts.</span></div>
-      <Button disabled={busy}>{busy ? "Listing…" : "List this copy"}</Button>
+      <Button disabled={busy || searching}>{busy ? "Listing…" : "List this copy"}</Button>
     </form>
   </section>;
 }
@@ -512,27 +561,31 @@ function cardNextAction(loan, role) {
 
 function CoordinationDialog({ loan, role, token, onClose, onUpdated }) {
   const [coordination, setCoordination] = useState(null);
+  const poll = useRef(null);
   const [content, setContent] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const load = useCallback(async () => {
-    try { setCoordination(await api(`/borrows/${loan.loan_id}/coordination`, { token })); }
-    catch (error) { setMessage({ type: "error", text: error.message }); }
+    if (poll.current) return;
+    const controller = new AbortController(); poll.current = controller;
+    try { const value = await api(`/borrows/${loan.loan_id}/coordination`, { token, signal: controller.signal }); if (!controller.signal.aborted) setCoordination(value); }
+    catch (error) { if (!controller.signal.aborted) setMessage({ type: "error", text: error.message }); }
+    finally { if (poll.current === controller) poll.current = null; }
   }, [loan.loan_id, token]);
   useEffect(() => {
     load();
-    const timer = window.setInterval(load, 5000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => { if (!document.hidden) load(); }, 5000);
+    return () => { window.clearInterval(timer); poll.current?.abort(); poll.current = null; };
   }, [load]);
   const send = async (event) => {
-    event.preventDefault(); if (!content.trim()) return; setBusy(true);
+    event.preventDefault(); if (busy || !content.trim()) return; setBusy(true);
     try { await api(`/borrows/${loan.loan_id}/messages`, { method: "POST", token, body: { content } }); setContent(""); await load(); }
     catch (error) { setMessage({ type: "error", text: error.message }); }
     finally { setBusy(false); }
   };
   const verifyHandover = async (event) => {
-    event.preventDefault(); setBusy(true); setMessage({ type: "", text: "" });
+    event.preventDefault(); if (busy) return; setBusy(true); setMessage({ type: "", text: "" });
     try {
       await api(`/borrows/${loan.loan_id}/handover`, { method: "POST", token, body: { pin } });
       await onUpdated(); onClose();
@@ -541,8 +594,8 @@ function CoordinationDialog({ loan, role, token, onClose, onUpdated }) {
   };
   const ownId = role === "borrowing" ? loan.borrower.user_id : loan.owner.user_id;
   const writable = coordination && ["ACCEPTED", "READY_FOR_HANDOVER", "ACTIVE", "RETURN_REQUESTED"].includes(coordination.loan_status);
-  return <div className="modal-backdrop" onMouseDown={() => !busy && onClose()}><section className="coordination-modal" onMouseDown={(event) => event.stopPropagation()} aria-label="Exchange coordination">
-    <div className="coordination-head"><div><span className="eyebrow">Private exchange</span><h2>{loan.title}</h2></div><button className="modal-close" onClick={onClose} aria-label="Close coordination">×</button></div>
+  return <ModalBackdrop busy={busy} onClose={onClose} onMouseDown={() => !busy && onClose()}><section className="coordination-modal" onMouseDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="Exchange coordination">
+    <div className="coordination-head"><div><span className="eyebrow">Private exchange</span><h2>{loan.title}</h2></div><button className="modal-close" disabled={busy} onClick={onClose} aria-label="Close coordination">×</button></div>
     <Alert type={message.type}>{message.text}</Alert>
     {!coordination ? <Spinner label="Opening private conversation…" /> : <>
       <div className="pickup-panel"><Icon name="pin" size={22} /><div><strong>{coordination.pickup_locality || "Pickup area not specified"}</strong><p>{coordination.pickup_details || "Ask the lender for the exact public meeting point."}</p></div></div>
@@ -552,7 +605,7 @@ function CoordinationDialog({ loan, role, token, onClose, onUpdated }) {
       <div className="message-list" aria-live="polite">{coordination.messages.length === 0 ? <p className="message-empty">No messages yet. Agree on a safe public pickup time.</p> : coordination.messages.map((item) => <article key={item.message_id} className={`message-bubble ${item.sender.user_id === ownId ? "is-own" : ""}`}><strong>{item.sender.name}</strong><p>{item.content}</p><time>{new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }).format(new Date(item.sent_at))}</time></article>)}</div>
       {writable && <form className="message-form" onSubmit={send}><label className="sr-only" htmlFor={`message-${loan.loan_id}`}>Message</label><input id={`message-${loan.loan_id}`} maxLength="1000" value={content} onChange={(event) => setContent(event.target.value)} placeholder="Coordinate pickup or return…" /><Button disabled={busy || !content.trim()}>{busy ? "Sending…" : "Send"}</Button></form>}
     </>}
-  </section></div>;
+  </section></ModalBackdrop>;
 }
 
 function LoanCard({ loan, role, onAction, onPay, onCoordinate, busy }) {
@@ -566,7 +619,7 @@ function LoanCard({ loan, role, onAction, onPay, onCoordinate, busy }) {
   if (role === "lending" && loan.status === "RETURN_REQUESTED") actions.push(["Confirm receipt", "return", "primary"]);
   if (loan.has_conversation) actions.push([loan.status === "RETURNED" ? "View conversation" : "Coordinate exchange", "coordinate", "secondary"]);
   const person = role === "lending" ? loan.borrower : loan.owner;
-  return <article className="loan-card"><BookCover title={loan.title} compact /><div className="loan-card__content"><div className="loan-card__top"><StatusPill status={loan.status} /><small>#{loan.loan_id}</small></div><h3>{loan.title}</h3><p>{role === "lending" ? "Borrower" : "Owner"}: <strong>{person.name}</strong> · @{person.username}</p>{loan.pickup_locality && <p><Icon name="pin" size={14} /> {loan.pickup_locality}</p>}<div className="loan-card__dates"><span>{formatDate(loan.requested_start_date)}</span><i>→</i><span>{formatDate(loan.requested_end_date)}</span><strong>{formatFee(loan.fee_charged)}</strong></div>{loan.status === "ACCEPTED" && <p className="payment-note">{role === "borrowing" ? `Payment: ${loan.payment_status.replaceAll("_", " ").toLowerCase()}.` : "Waiting for verified payment. Handover is disabled."}</p>}<p className="next-action-card">{cardNextAction(loan, role)}</p><div className="loan-card__actions">{actions.map(([label, action, variant]) => <Button key={action} variant={variant} disabled={busy === loan.loan_id} onClick={() => action === "pay" ? onPay(loan) : action === "coordinate" ? onCoordinate(loan, role) : onAction(loan.loan_id, action)}>{busy === loan.loan_id ? "Updating…" : label}</Button>)}</div></div></article>;
+  return <article className="loan-card"><BookCover title={loan.title} coverUrl={loan.cover_url} compact /><div className="loan-card__content"><div className="loan-card__top"><StatusPill status={loan.status} /><small>#{loan.loan_id}</small></div><h3>{loan.title}</h3><p>{role === "lending" ? "Borrower" : "Owner"}: <strong>{person.name}</strong> · @{person.username}</p>{loan.pickup_locality && <p><Icon name="pin" size={14} /> {loan.pickup_locality}</p>}<div className="loan-card__dates"><span>{formatDate(loan.requested_start_date)}</span><i>→</i><span>{formatDate(loan.requested_end_date)}</span><strong>{formatFee(loan.fee_charged)}</strong></div>{loan.status === "ACCEPTED" && <p className="payment-note">{role === "borrowing" ? `Payment: ${loan.payment_status.replaceAll("_", " ").toLowerCase()}.` : "Waiting for verified payment. Handover is disabled."}</p>}<p className="next-action-card">{cardNextAction(loan, role)}</p><div className="loan-card__actions">{actions.map(([label, action, variant]) => <Button key={action} variant={variant} disabled={busy !== null} onClick={() => action === "pay" ? onPay(loan) : action === "coordinate" ? onCoordinate(loan, role) : onAction(loan.loan_id, action)}>{busy === loan.loan_id ? "Updating…" : label}</Button>)}</div></div></article>;
 }
 
 function MoneyRecord({ record, earning = false }) {
@@ -577,14 +630,15 @@ function OwnedCopies({ token }) {
   const [copies, setCopies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const load = useCallback(async () => { setLoading(true); try { setCopies(await api("/copies/mine", { token })); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setLoading(false); } }, [token]);
   useEffect(() => { load(); }, [load]);
-  const save = async (event) => { event.preventDefault(); try { await api(`/copies/${editing.copy_id}`, { method: "PATCH", token, body: { fee: Number(editing.fee), condition: editing.condition, lending_days: Number(editing.lending_days), pickup_locality: editing.pickup_locality, pickup_details: editing.pickup_details } }); setEditing(null); setMessage({ type: "success", text: "Copy updated." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } };
-  const unlist = async (copy) => { if (!window.confirm(`Unlist ${copy.title}?`)) return; try { await api(`/copies/${copy.copy_id}/unlist`, { method: "POST", token }); setMessage({ type: "success", text: "Copy unlisted." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } };
+  const save = async (event) => { event.preventDefault(); if (busy) return; setBusy(true); try { await api(`/copies/${editing.copy_id}`, { method: "PATCH", token, body: { fee: Number(editing.fee), condition: editing.condition, lending_days: Number(editing.lending_days), pickup_locality: editing.pickup_locality, pickup_details: editing.pickup_details } }); setEditing(null); setMessage({ type: "success", text: "Copy updated." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(false); } };
+  const unlist = async (copy) => { if (busy) return; if (!window.confirm(`Unlist ${copy.title}?`)) return; setBusy(true); try { await api(`/copies/${copy.copy_id}/unlist`, { method: "POST", token }); setMessage({ type: "success", text: "Copy unlisted." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(false); } };
   if (loading) return <Spinner label="Loading your copies…" />;
-  return <><Alert type={message.type}>{message.text}</Alert>{copies.length === 0 ? <EmptyState title="Your lending shelf is empty" text="List a copy and make it available nearby." action={<Button onClick={() => go("/lend")}>List a book</Button>} /> : <div className="owned-list">{copies.map((copy) => <article key={copy.copy_id} className="owned-card"><BookCover title={copy.title} compact /><div><StatusPill status={copy.status} /><h3>{copy.title}</h3><p>{copy.author || "Unknown author"} · {copy.condition.replaceAll("_", " ").toLowerCase()}</p><p><Icon name="pin" size={14} /> {copy.pickup_locality || "Pickup not configured"}</p></div><div className="owned-card__terms"><strong>{formatFee(copy.fee)}</strong><span>{copy.lending_days} days max</span></div><div className="owned-card__actions"><Button variant="ghost" disabled={["RESERVED", "BORROWED"].includes(copy.status)} onClick={() => setEditing({ ...copy })}>Edit</Button><Button variant="danger" disabled={["RESERVED", "BORROWED", "UNLISTED"].includes(copy.status)} onClick={() => unlist(copy)}>Unlist</Button></div></article>)}</div>}
-    {editing && <div className="modal-backdrop"><form className="modal" onSubmit={save}><span className="eyebrow">Edit copy</span><h2>{editing.title}</h2><label>Condition<select value={editing.condition} onChange={(e) => setEditing((c) => ({ ...c, condition: e.target.value }))}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><div className="field-row"><label>Fee (₹)<input type="number" min="0" step="0.01" value={editing.fee} onChange={(e) => setEditing((c) => ({ ...c, fee: e.target.value }))} /></label><label>Maximum days<input type="number" min="1" value={editing.lending_days} onChange={(e) => setEditing((c) => ({ ...c, lending_days: e.target.value }))} /></label></div><label>Public pickup area<input required value={editing.pickup_locality || ""} onChange={(e) => setEditing((c) => ({ ...c, pickup_locality: e.target.value }))} /></label><label>Exact meeting details<textarea required value={editing.pickup_details || ""} onChange={(e) => setEditing((c) => ({ ...c, pickup_details: e.target.value }))} /></label><div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button>Save changes</Button></div></form></div>}
+  return <><Alert type={message.type}>{message.text}</Alert>{copies.length === 0 ? <EmptyState title="Your lending shelf is empty" text="List a copy and make it available nearby." action={<Button onClick={() => go("/lend")}>List a book</Button>} /> : <div className="owned-list">{copies.map((copy) => <article key={copy.copy_id} className="owned-card"><BookCover title={copy.title} coverUrl={copy.cover_url} compact /><div><StatusPill status={copy.status} /><h3>{copy.title}</h3><p>{copy.author || "Unknown author"} · {copy.condition.replaceAll("_", " ").toLowerCase()}</p><p><Icon name="pin" size={14} /> {copy.pickup_locality || "Pickup not configured"}</p></div><div className="owned-card__terms"><strong>{formatFee(copy.fee)}</strong><span>{copy.lending_days} days max</span></div><div className="owned-card__actions"><Button variant="ghost" disabled={busy || ["RESERVED", "BORROWED"].includes(copy.status)} onClick={() => setEditing({ ...copy })}>Edit</Button><Button variant="danger" disabled={busy || ["RESERVED", "BORROWED", "UNLISTED"].includes(copy.status)} onClick={() => unlist(copy)}>Unlist</Button></div></article>)}</div>}
+    {editing && <ModalBackdrop busy={busy} onClose={() => setEditing(null)}><form className="modal" role="dialog" aria-modal="true" aria-label="Edit copy" onSubmit={save}><span className="eyebrow">Edit copy</span><h2>{editing.title}</h2><label>Condition<select value={editing.condition} onChange={(e) => setEditing((c) => ({ ...c, condition: e.target.value }))}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><div className="field-row"><label>Fee (₹)<input type="number" min="0" step="0.01" value={editing.fee} onChange={(e) => setEditing((c) => ({ ...c, fee: e.target.value }))} /></label><label>Maximum days<input required type="number" min="1" value={editing.lending_days} onChange={(e) => setEditing((c) => ({ ...c, lending_days: e.target.value }))} /></label></div><label>Public pickup area<input required value={editing.pickup_locality || ""} onChange={(e) => setEditing((c) => ({ ...c, pickup_locality: e.target.value }))} /></label><label>Exact meeting details<textarea required value={editing.pickup_details || ""} onChange={(e) => setEditing((c) => ({ ...c, pickup_details: e.target.value }))} /></label><Alert type={message.type}>{message.text}</Alert><div className="modal__actions"><Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button></div></form></ModalBackdrop>}
   </>;
 }
 
@@ -608,18 +662,22 @@ function LibraryPage({ token }) {
     finally { setLoading(false); }
   }, [token]);
   useEffect(() => { load(); }, [load]);
-  const act = async (loanId, action) => { setBusy(loanId); setMessage({ type: "", text: "" }); try { await api(`/borrows/${loanId}/${action}`, { method: "POST", token }); setMessage({ type: "success", text: "Loan updated successfully." }); await load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(null); } };
+  const act = async (loanId, action) => { if (busy !== null) return; setBusy(loanId); setMessage({ type: "", text: "" }); try { await api(`/borrows/${loanId}/${action}`, { method: "POST", token }); setMessage({ type: "success", text: "Loan updated successfully." }); await load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(null); } };
   const pay = async (loan) => {
+    if (busy !== null) return;
     setBusy(loan.loan_id); setMessage({ type: "", text: "" });
     try {
       const order = await api(`/payments/loans/${loan.loan_id}/order`, { method: "POST", token });
       await loadRazorpayCheckout();
       await new Promise((resolve, reject) => {
         let completed = false;
+        let verifying = false;
         const checkout = new window.Razorpay({
           key: order.key_id, amount: order.amount, currency: order.currency,
           name: "bookaround", description: `Borrow ${loan.title}`, order_id: order.order_id,
           handler: async (result) => {
+            if (verifying || completed) return;
+            verifying = true;
             try {
               await api(`/payments/loans/${loan.loan_id}/verify`, {
                 method: "POST", token,
@@ -632,10 +690,10 @@ function LibraryPage({ token }) {
               completed = true; resolve();
             } catch (error) { reject(error); }
           },
-          modal: { ondismiss: () => { if (!completed) reject(new Error("Payment was not completed. You can retry when ready.")); } },
+          modal: { ondismiss: () => { if (!completed && !verifying) reject(new Error("Payment was not completed. You can retry when ready.")); } },
           theme: { color: "#6d315f" },
         });
-        checkout.on("payment.failed", (result) => reject(new Error(result.error?.description || "Payment failed. Please retry.")));
+        checkout.on("payment.failed", (result) => { if (!verifying && !completed) { checkout.close(); reject(new Error(result.error?.description || "Payment failed. Please retry.")); } });
         checkout.open();
       });
       setMessage({ type: "success", text: "Payment verified. Your book is ready for handover." });
@@ -678,6 +736,7 @@ function BookshelfPage({ token }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const load = useCallback(async () => {
     setLoading(true);
@@ -690,6 +749,7 @@ function BookshelfPage({ token }) {
   useEffect(() => { load(); }, [load]);
   const save = async (event) => {
     event.preventDefault();
+    if (busy) return; setBusy(true);
     const body = { reading_status: editing.reading_status };
     if (editing.reading_status !== "WANT_TO_READ") {
       if (editing.progress_mode === "pages" && editing.progress_value !== "") body.progress_pages = Number(editing.progress_value);
@@ -699,11 +759,14 @@ function BookshelfPage({ token }) {
     if (editing.reading_status === "READ") body.completed_on = editing.completed_on || null;
     try { await api(`/bookshelf/${editing.book_id}`, { method: "PUT", token, body }); setEditing(null); setMessage({ type: "success", text: "Reading record updated." }); await load(); }
     catch (error) { setMessage({ type: "error", text: error.message }); }
+    finally { setBusy(false); }
   };
   const remove = async (book) => {
-    if (!window.confirm(`Remove ${book.title} from your bookshelf?`)) return;
+    if (busy || !window.confirm(`Remove ${book.title} from your bookshelf?`)) return;
+    setBusy(true);
     try { await api(`/bookshelf/${book.book_id}`, { method: "DELETE", token }); setMessage({ type: "success", text: "Book removed from your shelf." }); await load(); }
     catch (error) { setMessage({ type: "error", text: error.message }); }
+    finally { setBusy(false); }
   };
   const current = books.filter((book) => book.reading_status === tab);
   const edit = (book) => setEditing({ ...book, progress_mode: book.progress_pages != null ? "pages" : "percent", progress_value: book.progress_pages ?? book.progress_percent ?? "" });
@@ -717,9 +780,9 @@ function BookshelfPage({ token }) {
     {loading ? <Spinner label="Opening your bookshelf…" /> : current.length === 0 ? <EmptyState icon="book" title={`No books in ${SHELF_LABELS[tab]}`} text="Add any catalogue or discovery book—borrowing is optional." action={<Button onClick={() => go("/home")}>Browse catalogue</Button>} /> : <div className="shelf-list">{current.map((book) => <article className="shelf-card" key={book.book_id}>
       <BookCover title={book.title} coverUrl={book.cover_url} compact />
       <div><span className="eyebrow">{SHELF_LABELS[book.reading_status]}</span><h3>{book.title}</h3><p>{book.authors?.join(", ") || book.author || "Author not listed"}</p>{book.progress_pages != null && <p>{book.progress_pages}{book.page_length ? ` of ${book.page_length}` : ""} pages</p>}{book.progress_percent != null && <p>{book.progress_percent}% complete</p>}<small>{book.started_on ? `Started ${formatDate(book.started_on)}` : "Start date not set"}{book.completed_on ? ` · Finished ${formatDate(book.completed_on)}` : ""}</small></div>
-      <div className="shelf-card__actions"><ShelfVisibility token={token} book={book} onChanged={load} /><Button variant="ghost" onClick={() => go(`/community/books/${book.book_id}`)}>Reading companion</Button><Button variant="ghost" onClick={() => edit(book)}>Update</Button><Button variant="danger" onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div>
+      <div className="shelf-card__actions"><ShelfVisibility token={token} book={book} onChanged={load} /><Button variant="ghost" onClick={() => go(`/community/books/${book.book_id}`)}>Reading companion</Button><Button variant="ghost" disabled={busy} onClick={() => edit(book)}>Update</Button><Button variant="danger" disabled={busy} onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div>
     </article>)}</div>}
-    {editing && <div className="modal-backdrop"><form className="modal shelf-editor" onSubmit={save}><span className="eyebrow">Reading record</span><h2>{editing.title}</h2><label>Status<select value={editing.reading_status} onChange={(event) => setEditing((item) => ({ ...item, reading_status: event.target.value, completed_on: event.target.value === "READ" ? item.completed_on : "" }))}>{Object.entries(SHELF_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{editing.reading_status !== "WANT_TO_READ" && <><div className="field-row"><label>Track by<select value={editing.progress_mode} onChange={(event) => setEditing((item) => ({ ...item, progress_mode: event.target.value, progress_value: "" }))}><option value="percent">Percentage</option><option value="pages">Pages</option></select></label><label>{editing.progress_mode === "pages" ? "Current page" : "Percent complete"}<input type="number" min="0" max={editing.progress_mode === "pages" ? editing.page_length || undefined : 100} step={editing.progress_mode === "pages" ? 1 : 0.1} value={editing.progress_value} onChange={(event) => setEditing((item) => ({ ...item, progress_value: event.target.value }))} /></label></div><label>Start date <span>(optional)</span><input type="date" value={editing.started_on || ""} onChange={(event) => setEditing((item) => ({ ...item, started_on: event.target.value }))} /></label></>}{editing.reading_status === "READ" && <label>Completion date <span>(optional)</span><input type="date" min={editing.started_on || undefined} value={editing.completed_on || ""} onChange={(event) => setEditing((item) => ({ ...item, completed_on: event.target.value }))} /></label>}<div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button>Save reading record</Button></div></form></div>}
+    {editing && <ModalBackdrop busy={busy} onClose={() => setEditing(null)}><form className="modal shelf-editor" role="dialog" aria-modal="true" aria-label="Reading record" onSubmit={save}><span className="eyebrow">Reading record</span><h2>{editing.title}</h2><label>Status<select value={editing.reading_status} onChange={(event) => setEditing((item) => ({ ...item, reading_status: event.target.value, completed_on: event.target.value === "READ" ? item.completed_on : "" }))}>{Object.entries(SHELF_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{editing.reading_status !== "WANT_TO_READ" && <><div className="field-row"><label>Track by<select value={editing.progress_mode} onChange={(event) => setEditing((item) => ({ ...item, progress_mode: event.target.value, progress_value: "" }))}><option value="percent">Percentage</option><option value="pages">Pages</option></select></label><label>{editing.progress_mode === "pages" ? "Current page" : "Percent complete"}<input type="number" min="0" max={editing.progress_mode === "pages" ? editing.page_length || undefined : 100} step={editing.progress_mode === "pages" ? 1 : 0.1} value={editing.progress_value} onChange={(event) => setEditing((item) => ({ ...item, progress_value: event.target.value }))} /></label></div><label>Start date <span>(optional)</span><input type="date" value={editing.started_on || ""} onChange={(event) => setEditing((item) => ({ ...item, started_on: event.target.value }))} /></label></>}{editing.reading_status === "READ" && <label>Completion date <span>(optional)</span><input type="date" min={editing.started_on || undefined} value={editing.completed_on || ""} onChange={(event) => setEditing((item) => ({ ...item, completed_on: event.target.value }))} /></label>}<Alert type={message.type}>{message.text}</Alert><div className="modal__actions"><Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy}>{busy ? "Saving…" : "Save reading record"}</Button></div></form></ModalBackdrop>}
   </section>;
 }
 
@@ -787,7 +850,7 @@ function DiscoverPage({ token, userId }) {
 
   const submit = async (queryText) => {
     const query = (queryText ?? input).trim();
-    if (!query || busy) return;
+    if (!query || requestRef.current.controller || busy) return;
     const id = requestRef.current.id + 1;
     requestRef.current.controller?.abort();
     const controller = new AbortController();
@@ -818,22 +881,22 @@ function DiscoverPage({ token, userId }) {
       <div className="discovery-hero__copy"><span><Icon name="search" size={22} /></span><div><strong>Ask naturally, in your language</strong><p>Try a title, ISBN, theme, genre, or refine the results with availability, distance and fee.</p></div></div>
       <form className="discovery-composer" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <label htmlFor="discovery-query">Your reading request</label>
-        <textarea id="discovery-query" dir="auto" rows="3" maxLength="500" value={input} onChange={(event) => setInput(event.target.value)} placeholder={conversation.length ? "Refine these results…" : "I want a hopeful novel about starting over…"} disabled={busy} />
-        <div><small>{input.length}/500</small><Button disabled={busy || !input.trim()}>{busy ? "Finding books…" : conversation.length ? "Refine recommendations" : "Discover books"}</Button></div>
+        <textarea id="discovery-query" dir="auto" rows="3" maxLength="500" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={submitOnEnter} aria-describedby="discovery-help" placeholder={conversation.length ? "Refine these results…" : "I want a hopeful novel about starting over…"} disabled={busy} />
+        <div><small id="discovery-help">{input.length}/500 · Enter to search · Shift+Enter for a new line</small><Button disabled={busy || !input.trim()}>{busy ? "Finding books…" : conversation.length ? "Refine recommendations" : "Discover books"}</Button></div>
       </form>
       {conversation.length === 0 && <div className="starter-queries"><span>Start with an idea</span><div>{DISCOVERY_STARTERS.map((starter) => <button type="button" key={starter} dir="auto" onClick={() => submit(starter)} disabled={busy}>{starter}</button>)}</div></div>}
     </div>
 
     {conversation.length > 0 && <div className="conversation-strip" aria-label="Conversation"><span>Conversation</span>{conversation.map((message, index) => <p dir="auto" className={`conversation-strip__${message.role}`} key={`${message.role}-${index}`}>{message.content}</p>)}</div>}
-    {busy && <div className="discovery-loading"><Spinner label={conversation.length ? "Refining your recommendations…" : "Reading between the lines…"} /><p>Searching real catalogue metadata and local availability.</p></div>}
+    {busy && !result && <div className="discovery-loading"><Spinner label={conversation.length ? "Refining your recommendations…" : "Reading between the lines…"} /><p>Searching real catalogue metadata and local availability.</p></div>}
     {!busy && error && <div className="discovery-error"><Alert>{error}</Alert><Button variant="ghost" onClick={() => submit(lastQuery)}>Try again</Button></div>}
-    {!busy && result && <>
+    {result && <div aria-busy={busy}>
       <div className="discovery-response"><div><span className="eyebrow">bookaround suggests</span><h2 dir="auto">{result.response_message}</h2></div>{constraints.length > 0 && <div className="applied-constraints" aria-label="Applied constraints"><span>Applied</span>{constraints.map((constraint) => <small key={constraint}>{constraint}</small>)}</div>}</div>
       {result.intent?.soft_preferences?.length > 0 && <p className="form-note" dir="auto">Reading direction (flexible): {result.intent.soft_preferences.join(", ")}</p>}
       {result.notices?.map((notice) => <Alert key={notice} type="info">{notice}</Alert>)}
       {result.unsupported_constraints?.length > 0 && <Alert type="info">I couldn’t apply: {result.unsupported_constraints.join(", ")}. The recommendations use the supported constraints shown above.</Alert>}
       {result.recommendations.length === 0 ? <EmptyState icon="search" title={result.outcome === "clarification" ? "One detail will help" : "No matching books yet"} text={result.outcome === "clarification" ? "Reply above so we can resolve that reference or conflicting request." : "Your explicit filters stay applied. Try changing one or exploring a related topic."} action={<Button variant="ghost" onClick={() => document.getElementById("discovery-query")?.focus()}>Refine your request</Button>} /> : <div className="discovery-grid">{result.recommendations.map((recommendation) => <DiscoveryRecommendation key={recommendation.book.book_id} recommendation={recommendation} token={token} />)}</div>}
-    </>}
+    </div>}
   </section>;
 }
 
@@ -858,13 +921,34 @@ function ProfilePage({ user, token, onUserUpdated, onLogout }) {
 export default function BookaroundApp() {
   const path = useRoute();
   const [session, setSession] = useState({ token: localStorage.getItem(TOKEN_KEY), user: null, loading: true });
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) { setSession({ token: null, user: null, loading: false }); return; }
-    api("/auth/me", { token }).then((user) => setSession({ token, user, loading: false })).catch(() => { localStorage.removeItem(TOKEN_KEY); setSession({ token: null, user: null, loading: false }); });
-  }, []);
+    const controller = new AbortController();
+    setSession({ token, user: null, loading: true }); setRestoreError("");
+    api("/auth/me", { token, signal: controller.signal }).then((user) => {
+      if (!controller.signal.aborted && localStorage.getItem(TOKEN_KEY) === token) setSession({ token, user, loading: false });
+    }).catch((error) => {
+      if (controller.signal.aborted || localStorage.getItem(TOKEN_KEY) !== token) return;
+      if (error.status === 401) { localStorage.removeItem(TOKEN_KEY); setSession({ token: null, user: null, loading: false }); }
+      else { setSession({ token, user: null, loading: false }); setRestoreError(error.message); }
+    });
+    return () => controller.abort();
+  }, [restoreAttempt]);
+  useEffect(() => {
+    const expire = (event) => {
+      if (event.detail !== session.token) return;
+      localStorage.removeItem(TOKEN_KEY); setSession({ token: null, user: null, loading: false });
+    };
+    const storage = (event) => { if (event.key === TOKEN_KEY && event.newValue !== session.token) { setSession({ token: null, user: null, loading: false }); } };
+    window.addEventListener("bookaround-session-expired", expire);
+    window.addEventListener("storage", storage);
+    return () => { window.removeEventListener("bookaround-session-expired", expire); window.removeEventListener("storage", storage); };
+  }, [session.token]);
   const authenticate = (token, user) => { setSession({ token, user, loading: false }); go("/home"); };
-  const logout = () => { localStorage.removeItem(TOKEN_KEY); setSession({ token: null, user: null, loading: false }); };
+  const logout = () => { localStorage.removeItem(TOKEN_KEY); setRestoreError(""); setSession({ token: null, user: null, loading: false }); };
   const content = useMemo(() => {
     if (path.startsWith("/books/")) return <BookDetailsPage key={`${session.user?.user_id}-${path.split('/')[2]}`} token={session.token} bookId={path.split("/")[2]} />;
     if (path === "/lend") return <LendPage token={session.token} />;
@@ -878,6 +962,7 @@ export default function BookaroundApp() {
     return <HomePage token={session.token} />;
   }, [path, session.token, session.user]);
   if (session.loading) return <div className="boot-screen"><span className="brand__mark">b</span><Spinner label="Opening bookaround…" /></div>;
+  if (restoreError) return <main className="boot-screen"><Alert>{restoreError}</Alert><Button onClick={() => setRestoreAttempt(value => value + 1)}>Retry connection</Button><Button variant="ghost" onClick={logout}>Sign out</Button></main>;
   if (!session.user) return <AuthPage onAuthenticated={authenticate} />;
-  return <AppShell path={path} user={session.user} onLogout={logout}>{content}</AppShell>;
+  return <AppShell key={session.user.user_id} path={path} user={session.user} onLogout={logout}>{content}</AppShell>;
 }

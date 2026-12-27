@@ -2,6 +2,8 @@
 
 BookAround is a FastAPI/PostgreSQL and React/Vite reading platform with peer-to-peer lending and a persistent book catalogue.
 
+Phase 6 stabilizes the implemented P2P, discovery, community, private companion, Reading Memories and voice journeys. See [PHASE6_AUDIT.md](PHASE6_AUDIT.md) for prioritized findings, fixes, measured verification, remaining limitations and the manual release rehearsal. Tested demo readiness does not imply unrestricted public-production readiness. Later phase sections below supersede earlier historical scope descriptions.
+
 ## Local setup
 
 Configure `backend/.env` from `backend/.env.example`, create the PostgreSQL database named by that configuration, then run:
@@ -13,6 +15,12 @@ cd backend
 ```
 
 In another terminal, run `npm install` and `npm run dev` from `frontend`.
+
+For a fresh Python environment, first run `py -3.13 -m venv .venv` and `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` from `backend`. PostgreSQL must be running, and the test/evaluation database role needs permission to create disposable databases. Copy `frontend/.env.example` to `frontend/.env` if the API address differs. Keep all provider/database/JWT secrets in backend environment configuration; frontend `VITE_*` settings are public build inputs.
+
+`CORS_ALLOWED_ORIGINS` accepts comma-separated frontend origins. Defaults include localhost development (5173) and production preview (4173); set the exact approved HTTPS origins for deployment. Local auth throttling permits 20 login and 10 registration attempts per client IP per minute per process, returning 429 and `Retry-After` before expensive password work. A multi-worker/public deployment also needs shared edge limits and trusted proxy configuration. Validation errors do not echo input values, and API responses are marked `no-store`.
+
+Registration usernames require 3–30 lowercase letters, digits or underscores; passwords require 8–128 characters, without trimming spaces or Unicode. Required names, catalogue titles and meeting details must contain meaningful non-space text. ISBN entry validates identifier format and deduplicates stored identifiers; it is not a checksum guarantee.
 
 ## Catalogue ingestion
 
@@ -48,6 +56,10 @@ cd ..\frontend
 npm run lint
 npm run build
 ```
+
+Search normalization is shared by typed/voice catalogue and discovery retrieval: Unicode NFC, lowercase, collapsed whitespace and trailing sentence punctuation. Internal punctuation and scripts remain meaningful; `C++`, apostrophes and ISBN hyphens are preserved. Original transcriptions/conversation messages are not rewritten. Discover and companion use Enter to submit and Shift+Enter for a newline, including IME protection and duplicate suppression. Listing's catalogue search uses Enter without submitting a copy. Review/comment and memory-edit textareas remain normal multiline editors.
+
+For the full production-browser regression, start `npm run preview -- --host 127.0.0.1 --port 4173`, then launch a **disposable** Chromium with remote debugging and synthetic microphone flags as documented in the Phase 4 section. Set `BOOKAROUND_APP_URL` and `BOOKAROUND_BROWSER_URL` to those local endpoints. Run `npm run test:polish-ui`, `test:discovery-ui`, `test:bookshelf-ui`, `test:companion-ui`, `test:memories-ui` and `test:reading-voice-ui` from `frontend`. Run `python -m app.services.evaluate_social` from `backend` with `BOOKAROUND_SOCIAL_LEGACY_UI=1` for real multi-user social, P2P and location journeys against a temporary API/database. Browser scripts that mock HTTP do not replace those API/database checks or a live provider evaluation.
 
 ## Community foundation: personal bookshelf
 

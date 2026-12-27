@@ -103,7 +103,7 @@ def list_owned_copies(current_user: CurrentUser):
                     pc.copy_id, pc.owner_user_id, pc.book_id, pc.fee,
                     pc.condition, pc.available, pc.lending_days, pc.status,
                     pc.pickup_locality, b.isbn, b.title, b.author,
-                    pc.pickup_details
+                    pc.pickup_details, b.cover_url
                 FROM physical_copy pc
                 JOIN books b ON b.book_id = pc.book_id
                 WHERE pc.owner_user_id = %s
@@ -120,6 +120,7 @@ def list_owned_copies(current_user: CurrentUser):
             title=row[10],
             author=row[11],
             pickup_details=row[12],
+            cover_url=row[13],
         )
         for row in rows
     ]

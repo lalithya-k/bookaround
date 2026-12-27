@@ -6,6 +6,7 @@ from app.schemas.book import BookCreate, BookResponse, compact_isbn
 from app.schemas.copy import NearbyPhysicalCopyResponse
 from app.security import CurrentUser
 from app.utils.distance import calculate_distance_km
+from app.utils.search import escape_like, normalize_search
 
 router = APIRouter(prefix="/books", tags=["books"])
 BOOK_COLUMNS = """b.book_id,b.isbn,b.title,b.edition,b.author,b.page_length,b.publication_year,
@@ -44,12 +45,15 @@ def create_book(book: BookCreate,_current_user: CurrentUser):
 
 @router.get("",response_model=list[BookResponse])
 def get_books(response: Response,search: str|None=None,limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0)):
-    term=search.strip() if search else None; normalized=compact_isbn(term)
+    term=normalize_search(search); normalized=compact_isbn(term)
     where=""; params=()
     if term:
-        where="""WHERE (b.title ILIKE '%%'||%s||'%%' OR b.author ILIKE '%%'||%s||'%%'
-            OR EXISTS(SELECT 1 FROM unnest(b.subjects) s WHERE s ILIKE '%%'||%s||'%%') OR b.isbn_10=%s OR b.isbn_13=%s)"""
-        params=(term,term,term,normalized,normalized)
+        where="""WHERE (regexp_replace(lower(normalize(b.title)), '\\s+', ' ', 'g') LIKE '%%'||%s||'%%'
+            OR regexp_replace(lower(normalize(b.author)), '\\s+', ' ', 'g') LIKE '%%'||%s||'%%'
+            OR EXISTS(SELECT 1 FROM unnest(b.subjects) s WHERE regexp_replace(lower(normalize(s)), '\\s+', ' ', 'g') LIKE '%%'||%s||'%%')
+            OR b.isbn_10=%s OR b.isbn_13=%s)"""
+        literal=escape_like(term)
+        params=(literal,literal,literal,normalized,normalized)
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(f"SELECT COUNT(*) FROM books b {where}",params); response.headers["X-Total-Count"]=str(cursor.fetchone()[0])

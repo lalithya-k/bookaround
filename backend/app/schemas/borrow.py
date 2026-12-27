@@ -67,6 +67,7 @@ class PublicUserSummary(BaseModel):
 
 
 class BorrowDetailResponse(BorrowResponse):
+    cover_url: str | None = None
     copy_status: str
     condition: str
     lending_days: int

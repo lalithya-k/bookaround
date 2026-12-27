@@ -183,7 +183,7 @@ async function verifyVoiceSearch(devtools) {
     const originalFetch = window.fetch.bind(window);
     window.__bookaroundOriginalFetch = originalFetch;
     window.fetch = (input, options) => String(input).includes('/voice/transcribe')
-      ? Promise.resolve(new Response(JSON.stringify({ transcript: ${quoted(title)}, language_code: 'en-IN' }), {
+      ? Promise.resolve(new Response(JSON.stringify({ transcript: ${quoted(title.toUpperCase() + '.')}, language_code: 'en-IN' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }))
@@ -210,7 +210,7 @@ async function verifyVoiceSearch(devtools) {
   await clickText(devtools, "Voice");
   await waitFor(devtools, `!!document.querySelector('button[aria-label="Stop voice recording"]')`, "voice recording start");
   await clickText(devtools, "Stop");
-  await waitFor(devtools, `document.querySelector('.search-box input')?.value === ${quoted(title)}`, "voice transcript in search field");
+  await waitFor(devtools, `document.querySelector('.search-box input')?.value === ${quoted(title.toUpperCase() + '.')}`, "original punctuated voice transcript in search field");
   await waitFor(devtools, `[...document.querySelectorAll('.catalog-card h3')].some(x => x.textContent === ${quoted(title)})`, "voice-triggered catalog search");
   await devtools.evaluate(`window.fetch = window.__bookaroundOriginalFetch`);
 }
@@ -258,7 +258,7 @@ async function main() {
     await clickText(devtools, "Book not found");
     await setField(devtools, "Title", title);
     await setField(devtools, "Author", "bookaround test reader");
-    // Optional ISBN is omitted; checksum validation is covered by catalogue API tests.
+    // Optional ISBN is omitted; identifier format validation is covered by catalogue API tests.
     await setField(devtools, "Rental fee", "0");
     await setField(devtools, "Maximum lending days", "14");
     await setField(devtools, "Public pickup area", pickupLocality);

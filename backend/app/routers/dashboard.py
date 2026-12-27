@@ -23,7 +23,7 @@ DETAIL_SELECT = """
             SELECT 1 FROM borrow_conversation bc WHERE bc.loan_id = bt.loan_id
         ),
         owner.user_id, owner.username, owner.name,
-        borrower.user_id, borrower.username, borrower.name
+        borrower.user_id, borrower.username, borrower.name, b.cover_url
     FROM borrow_transaction bt
     JOIN physical_copy pc ON pc.copy_id = bt.copy_id
     JOIN books b ON b.book_id = pc.book_id
@@ -41,6 +41,7 @@ def detail_response(row) -> BorrowDetailResponse:
         condition=row[13], lending_days=row[14], book_id=row[15], isbn=row[16],
         title=row[17], author=row[18], pickup_locality=row[19],
         has_conversation=row[20],
+        cover_url=row[27],
         owner=PublicUserSummary(user_id=row[21], username=row[22], name=row[23]),
         borrower=PublicUserSummary(user_id=row[24], username=row[25], name=row[26]),
     )

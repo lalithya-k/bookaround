@@ -1,9 +1,10 @@
-from fastapi import APIRouter, status, HTTPException
+from fastapi import APIRouter, status, HTTPException, Request
 from psycopg.errors import UniqueViolation
 from app.database import get_connection
 from app.schemas.location import LocationUpdate
 from app.schemas.user import UserCreate, UserResponse
 from app.security import CurrentUser, hash_password
+from app.services.auth_limits import check_auth_limit
 
 router = APIRouter(
     prefix="/users",
@@ -15,7 +16,8 @@ router = APIRouter(
         status_code=status.HTTP_201_CREATED,
         response_model=UserResponse
 )
-def create_user(user: UserCreate):
+def create_user(user: UserCreate, request: Request):
+    check_auth_limit(request, "register", limit=10)
     email = str(user.email).lower()
     hashed_password = hash_password(user.password)
 

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 class UserCreate(BaseModel):
@@ -33,6 +33,13 @@ class UserCreate(BaseModel):
     )
 
     location_name: str | None = Field(default=None, min_length=2, max_length=160)
+
+    @field_validator("name")
+    @classmethod
+    def meaningful_name(cls, value):
+        if not value.strip():
+            raise ValueError("Full name must contain at least one non-space character")
+        return value.strip()
 
     @model_validator(mode="after")
     def validate_location(self):

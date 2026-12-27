@@ -1,8 +1,9 @@
 /* oxlint-disable react/set-state-in-effect -- effects load authenticated remote state */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { Alert, BookCover, Button, PageHeader, Spinner } from "./components";
+import { Alert, BookCover, Button, ModalBackdrop, PageHeader, Spinner } from "./components";
 import { ReadingPlayback, ReadingRecorder } from "./ReadingVoice";
+import { submitOnEnter } from "./forms";
 
 export default function ReadingCompanion({ token, bookId }) {
   const [state, setState] = useState(null);
@@ -16,6 +17,7 @@ export default function ReadingCompanion({ token, bookId }) {
   const [autoPlayback, setAutoPlayback] = useState(false);
   const [autoSpeakId, setAutoSpeakId] = useState(null);
   const pendingRequest = useRef(null);
+  const sending = useRef(false);
   const controller = useRef(null);
   const active = useRef(true);
   const end = useRef(null);
@@ -33,7 +35,8 @@ export default function ReadingCompanion({ token, bookId }) {
 
   const send = async (starter) => {
     const message = (starter ?? input).trim();
-    if (!message || busy || olderBusy || loading || resetting || !state) return;
+    if (!message || sending.current || busy || olderBusy || loading || resetting || !state) return;
+    sending.current = true;
     // Reuse the UUID after a failed response so a lost HTTP response cannot create duplicate turns.
     const request = pendingRequest.current?.message === message ? pendingRequest.current : {
       message, request_id: crypto.randomUUID(), expected_revision: state.revision,
@@ -54,7 +57,7 @@ export default function ReadingCompanion({ token, bookId }) {
         if (caught.status === 409) { pendingRequest.current = null; await load(); }
         setError(caught.message);
       }
-    } finally { if (active.current) { setBusy(false); setPending(""); } }
+    } finally { sending.current = false; if (active.current) { setBusy(false); setPending(""); } }
   };
 
   const reset = async () => {
@@ -102,7 +105,7 @@ export default function ReadingCompanion({ token, bookId }) {
     <Alert>{error}</Alert>
     {error && <Button variant="ghost" disabled={busy} onClick={load}>Reload conversation</Button>}
     <ReadingRecorder token={token} bookId={bookId} disabled={busy || olderBusy || loading || resetting} onTranscript={text=>{const combined=[input.trim(),text].filter(Boolean).join('\n');if(combined.length>2000){setError('The combined message exceeds 2000 characters. Shorten your typed draft or transcription first.');return false;}setInput(combined);setError('');return true;}} />
-    <form className="companion-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><label htmlFor="companion-message">Talk about this book</label><textarea id="companion-message" dir="auto" rows="3" maxLength="2000" value={input} onChange={(event) => setInput(event.target.value)} disabled={busy || olderBusy || loading || resetting} placeholder="An idea or character made me think…" /><div><small>{input.length}/2000 · Saved privately after a successful reply</small><Button disabled={busy || olderBusy || loading || resetting || !input.trim()}>{busy ? "Please wait…" : "Send message"}</Button></div></form>
-{resetting && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset this conversation?</h2><p>This deletes the saved messages for this book. Your bookshelf, reading progress and saved Reading Memories stay as they are.</p><Alert>{error}</Alert><div className="modal__actions"><Button variant="ghost" disabled={busy} onClick={() => setResetting(false)}>Keep conversation</Button><Button disabled={busy} onClick={reset}>{busy ? "Resetting…" : "Delete messages"}</Button></div></section></div>}
+    <form className="companion-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><label htmlFor="companion-message">Talk about this book</label><textarea id="companion-message" onKeyDown={submitOnEnter} aria-describedby="companion-help" dir="auto" rows="3" maxLength="2000" value={input} onChange={(event) => setInput(event.target.value)} disabled={busy || olderBusy || loading || resetting} placeholder="An idea or character made me think…" /><div><small id="companion-help">{input.length}/2000 · Enter to send · Shift+Enter for a new line · Saved privately</small><Button disabled={busy || olderBusy || loading || resetting || !input.trim()}>{busy ? "Please wait…" : "Send message"}</Button></div></form>
+{resetting && <ModalBackdrop busy={busy} onClose={() => setResetting(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset this conversation?</h2><p>This deletes the saved messages for this book. Your bookshelf, reading progress and saved Reading Memories stay as they are.</p><Alert>{error}</Alert><div className="modal__actions"><Button variant="ghost" disabled={busy} onClick={() => setResetting(false)}>Keep conversation</Button><Button disabled={busy} onClick={reset}>{busy ? "Resetting…" : "Delete messages"}</Button></div></section></ModalBackdrop>}
   </section>;
 }

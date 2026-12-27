@@ -52,6 +52,8 @@ def isolated_test_database():
 
 @pytest.fixture(autouse=True)
 def clean_test_data(isolated_test_database):
+    from app.services.auth_limits import _attempts
+    _attempts.clear()
     if not os.environ["DB_NAME"].startswith(TEST_DATABASE_PREFIX):
         raise RuntimeError("Refusing to clean a non-test database")
 

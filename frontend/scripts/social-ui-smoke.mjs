@@ -1,5 +1,6 @@
 // Two signed-in reader tabs, real HTTP/API/PostgreSQL, no mocked social responses.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { isolatedBrowserPage } from './browser-page.mjs';
 const fixture=JSON.parse(process.env.BOOKAROUND_SOCIAL_FIXTURE || 'null');
 const browserUrl=process.env.BOOKAROUND_BROWSER_URL || 'http://127.0.0.1:9222';
 const appUrl=process.env.BOOKAROUND_APP_URL || 'http://127.0.0.1:4173';
@@ -14,7 +15,7 @@ async function click(d,label,selector='document'){await wait(d,`(()=>{const root
 async function value(d,selector,text){await wait(d,`!!document.querySelector(${JSON.stringify(selector)})`,'input '+selector);await d.eval(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(e,${JSON.stringify(text)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);}
 async function navigate(d,path){await d.eval(`location.hash=${JSON.stringify(path)}`);}
 async function tab(token,path){
-  const page=await(await fetch(`${browserUrl}/json/new?about:blank`,{method:'PUT'})).json();const d=new Devtools(page.webSocketDebuggerUrl);d.pageId=page.id;
+  const page=await isolatedBrowserPage(browserUrl);const d=new Devtools(page.webSocketDebuggerUrl);d.dispose=page.dispose;
   await d.send('Page.enable');await d.send('Runtime.enable');
   const injected=`(()=>{localStorage.setItem('bookaround_access_token',${JSON.stringify(token)});const original=window.fetch.bind(window);window.fetch=(input,options)=>{const url=new URL(String(input),location.origin);return original(${JSON.stringify(fixture.api_url)}+url.pathname+url.search,options);};window.confirm=()=>true;})()`;
   await d.send('Page.addScriptToEvaluateOnNewDocument',{source:injected});await d.send('Page.navigate',{url:`${appUrl}/#${path}`});return d;
@@ -63,6 +64,6 @@ async function main(){
     if(pages.some(page=>page.errors.length))throw new Error(JSON.stringify(pages.flatMap(page=>page.errors)));
     const report={passed:true,readers:2,http:'real',database:'disposable PostgreSQL',provider_calls:0,checks:['profile/bio','public shelf projection','follow/unfollow persistence','opt-in/no backfill','cross-reader feed/completion','Everyone pagination','ratings/review edit/delete','safe text rendering','likes/comments ownership','private aggregate exclusion','visibility withdrawal','reader overlap','390px layout']};
     await writeFile(new URL('../../logs/social-browser-evaluation.json',import.meta.url),JSON.stringify(report,null,2));console.log('Community multi-user browser: PASS '+JSON.stringify(report));
-  }finally{for(const page of pages){page.socket.close();await fetch(`${browserUrl}/json/close/${page.pageId}`);}}
+  }finally{for(const page of pages){page.socket.close();await page.dispose();}}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

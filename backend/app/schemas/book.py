@@ -18,7 +18,7 @@ def valid_isbn13(value: str) -> bool:
 
 class BookCreate(BaseModel):
     isbn: str | None = None
-    title: str
+    title: str = Field(min_length=1)
     edition: str | None = None
     author: str | None = None
     page_length: int | None = Field(default=None, gt=0)
@@ -26,6 +26,11 @@ class BookCreate(BaseModel):
     description: str | None = Field(default=None, max_length=10000)
     subjects: list[str] = Field(default_factory=list, max_length=30)
     language: str | None = Field(default=None, max_length=12)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def meaningful_title(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("isbn")
     @classmethod

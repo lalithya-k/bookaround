@@ -7,6 +7,7 @@ from app.discovery.llm import LLMAPIError, SarvamChatService
 from app.discovery.retrieval import DiscoveryFilters, HybridRetrievalService
 from app.schemas.book import compact_isbn
 from app.schemas.conversation import DiscoveryIntent, SelectionOutput
+from app.utils.search import normalize_search
 
 
 INTERPRETATION_PROMPT = """BookAround discovery interpreter, prompt v2. Return the supplied JSON schema.
@@ -199,14 +200,14 @@ class ConversationalDiscoveryService:
                               bool(history), metrics, started, outcome=outcome, notices=notices)
 
     def _exact_fast_path(self, message, limit, location):
-        normalized = " ".join(re.findall(r"\w+", message.casefold()))
-        isbn = compact_isbn(message)
+        normalized = normalize_search(message)
+        isbn = compact_isbn(normalized)
         looks_isbn = bool(isbn and len(isbn) in (10, 13))
         quoted = bool(re.fullmatch(r"[\"“].+[\"”]", message.strip()))
         words = set(normalized.split())
-        title_like = len(words) <= 5 and not (words & DISCOVERY_WORDS) and not message.rstrip().endswith("?")
+        title_like = len(words) <= 5 and not (words & DISCOVERY_WORDS)
         if not (looks_isbn or quoted or title_like): return None
-        query = message.strip(' "“”')
+        query = normalize_search(message.strip(' "“”'))
         result = self.retrieval.search(query, mode="keyword", limit=max(limit, 5), user_location=location)
         exact = [item for item in result["results"] if any((item["ranking"]["exact_isbn"],
             item["ranking"]["exact_title"], item["ranking"]["exact_author"]))]

@@ -1,4 +1,3 @@
-import re
 import time
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -9,11 +8,11 @@ from app.discovery.embeddings import DIMENSIONS, MODEL_ID, MODEL_VERSION, Sarvam
 from app.discovery.pipeline import build_book_input, hash_input
 from app.schemas.book import compact_isbn
 from app.utils.distance import calculate_distance_km
+from app.utils.search import normalize_search
 
 
 SearchMode = Literal["keyword", "semantic", "hybrid"]
 RRF_K = 60
-WORD_PATTERN = re.compile(r"\w+", re.UNICODE)
 STOPWORDS = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it",
              "of", "on", "or", "that", "the", "this", "to", "with", "में", "और", "की", "का", "के"}
 
@@ -30,7 +29,7 @@ class DiscoveryFilters:
 
 
 def _normalize(value):
-    return " ".join(WORD_PATTERN.findall((value or "").casefold()))
+    return normalize_search(value)
 
 
 def _keyword_score(query, row):
@@ -74,7 +73,7 @@ class HybridRetrievalService:
 
     def search(self, query, *, mode: SearchMode = "hybrid", limit=20, filters=None,
                user_location=None, query_vector=None):
-        query = (query or "").strip()
+        query = normalize_search(query)
         if not query: raise ValueError("Query cannot be empty")
         if mode not in ("keyword", "semantic", "hybrid"): raise ValueError("Invalid search mode")
         filters = filters or DiscoveryFilters()

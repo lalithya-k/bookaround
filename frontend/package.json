@@ -15,6 +15,7 @@
     "test:memories-ui": "node scripts/memories-ui-smoke.mjs",
     "test:reading-voice-ui": "node scripts/reading-voice-ui-smoke.mjs",
     "test:social-ui": "node scripts/social-ui-smoke.mjs",
+    "test:polish-ui": "node scripts/polish-ui-smoke.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

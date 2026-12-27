@@ -17,7 +17,7 @@ class CopyStatus(str, Enum):
     UNLISTED = "UNLISTED"
 
 class PhysicalCopyCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     book_id: int 
     fee: Decimal = Field(ge=0, decimal_places=2)
@@ -28,7 +28,7 @@ class PhysicalCopyCreate(BaseModel):
 
 
 class PhysicalCopyUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     fee: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     condition: BookCondition | None = None
@@ -53,6 +53,7 @@ class OwnedPhysicalCopyResponse(PhysicalCopyResponse):
     title: str
     author: str | None
     pickup_details: str | None
+    cover_url: str | None = None
 
 class NearbyPhysicalCopyResponse(PhysicalCopyResponse):
     distance_km: float

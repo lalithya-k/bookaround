@@ -26,6 +26,25 @@ async function search(devtools, message) {
   await click(devtools, "Discover books").catch(() => click(devtools, "Refine recommendations"));
 }
 
+async function keyboardRegression(d) {
+  await d.eval(`(() => { const e=document.querySelector('#discovery-query'); e.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'keyboard query'); e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  await d.send('Input.dispatchKeyEvent', { type:'keyDown', key:'End', code:'End', windowsVirtualKeyCode:35 });
+  await d.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, modifiers:8, text:'\r' });
+  await d.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, modifiers:8 });
+  if (!await d.eval("document.querySelector('#discovery-query').value.includes('\\n') && window.__discoveryRequests.length===0")) throw new Error('Shift+Enter failed to insert a newline without submitting');
+  await d.eval("document.querySelector('#discovery-query').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,isComposing:true}))");
+  if (await d.eval('window.__discoveryRequests.length')) throw new Error('IME Enter submitted before composition ended');
+  await d.send('Input.dispatchKeyEvent', { type:'keyDown', key:'Enter', code:'Enter', windowsVirtualKeyCode:13, text:'\r' });
+  await d.send('Input.dispatchKeyEvent', { type:'keyUp', key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+  // Exercise repeated submit events while a response is pending.
+  await d.eval("document.querySelector('.discovery-composer').requestSubmit(); document.querySelector('.discovery-composer').requestSubmit()");
+  await waitFor(d, "document.querySelectorAll('.discovery-card').length===2", 'keyboard search response');
+  if (await d.eval('window.__discoveryRequests.length!==1')) throw new Error('Keyboard submit created duplicate requests');
+  if (await d.eval("window.__discoveryRequests[0].message!=='keyboard query'")) throw new Error('Keyboard and button request payloads differ');
+  await click(d, 'New conversation');
+  await d.eval('window.__discoveryRequests=[]');
+}
+
 const injected = `(() => {
   localStorage.setItem('bookaround_access_token','phase-d-test-token');
   const json=(value,status=200)=>Promise.resolve(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}}));
@@ -38,6 +57,7 @@ const injected = `(() => {
     if(path.endsWith('/auth/me')) return json({user_id:77,name:'Phase D Reader',username:'phase_d',email:'reader@example.com',latitude:12.97,longitude:77.59,location_name:'Bengaluru'});
     if(path.endsWith('/discovery/conversation')) {
       const body=JSON.parse(options.body); window.__discoveryRequests.push(body); const message=body.message.toLowerCase();
+      if(message.includes('keyboard query')) await new Promise(resolve=>setTimeout(resolve,500));
       if(message.includes('temporary error') && !window.__retryFailed){window.__retryFailed=true;return json({detail:'Discovery is temporarily unavailable.'},503)}
       if(message.includes('nothing matches')) return json({response_message:'No catalogue matches were found.',intent:intent(),retrieval_mode:'hybrid',recommendations:[],unsupported_constraints:[],used_personalization:false,metrics:{}});
       if(message.includes('हिंदी')) return json({response_message:'ये वास्तविक कैटलॉग सुझाव हैं।',intent:intent('discovery',{language:'hi'}),retrieval_mode:'hybrid',recommendations:[recommendation(book(103,'गोदान',0),'हिंदी साहित्य के लिए एक प्रासंगिक विकल्प।')],unsupported_constraints:[],used_personalization:false,metrics:{}});
@@ -61,6 +81,7 @@ async function main() {
     await devtools.send("Page.navigate", { url: `${appUrl}/#/discover` });
     await delay(500);
     await waitFor(devtools, "document.body.textContent.includes('What should you read next?')", "discovery page");
+    await keyboardRegression(devtools);
     await click(devtools, "A thoughtful science-fiction");
     await waitFor(devtools, "document.body.textContent.includes('The Left Hand of Darkness')", "initial recommendations");
     if (!(await devtools.eval("document.body.textContent.includes('Catalogue only') && document.body.textContent.includes('From ₹40')"))) throw new Error("Availability and fee presentation failed");
@@ -87,7 +108,7 @@ async function main() {
     await waitFor(devtools, "document.body.textContent.includes('What should you read next?')", "mobile discovery page");
     const mobileLayout = await devtools.eval("getComputedStyle(document.querySelector('.discovery-composer')).gridTemplateColumns.split(' ').length===1 && document.documentElement.scrollWidth<=window.innerWidth");
     if (!mobileLayout) throw new Error("Discovery layout overflowed or did not collapse on mobile");
-    console.log("Phase D discovery browser smoke: PASS (initial, follow-up, exact, multilingual, unavailable, empty, retry, borrow navigation)");
+    console.log("Discovery browser: PASS (Enter, Shift+Enter, IME, duplicate suppression, initial/follow-up, exact, multilingual, unavailable, empty, retry, borrow navigation, mobile)");
   } finally { devtools.close(); await fetch(`${browserUrl}/json/close/${page.id}`); }
 }
 
