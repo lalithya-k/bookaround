@@ -95,7 +95,7 @@ cd ..\frontend
 npm run test:companion-ui
 ```
 
-Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and `BOOKAROUND_APP_URL` (default `http://127.0.0.1:4173`). Their HTTP boundary is deterministic; the separate live evaluator exercises authenticated APIs, actual provider replies and persisted history across popular fiction, nonfiction, lesser-known titles and a clearly synthetic unknown-book case. Reports remain in ignored `logs/companion-evaluation.json`. Phase 3 below adds memory extraction; running companion evaluation now also triggers eligible background memory work. Voice, social features, notes and new retrieval pipelines remain outside these milestones.
+Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and `BOOKAROUND_APP_URL` (default `http://127.0.0.1:4173`). Their HTTP boundary is deterministic; the separate live evaluator exercises authenticated APIs, actual provider replies and persisted history across popular fiction, nonfiction, lesser-known titles and a clearly synthetic unknown-book case. Reports remain in ignored `logs/companion-evaluation.json`. Phase 3 below adds memory extraction; running companion evaluation now also triggers eligible background memory work. Phase 4 adds optional voice below; social features, notes and new retrieval pipelines remain outside these milestones.
 
 ## Phase 3 reading memories
 
@@ -130,6 +130,53 @@ npm run test:memories-ui
 ```
 
 The evaluation report stays in ignored `logs/memory-evaluation.json`. Category distinctions are subjective and lexical deduplication can miss paraphrases across languages or suppress closely overlapping ideas. Small evaluations do not establish general accuracy. Memories can include plot details the reader already mentioned. There are no quizzes, flashcards, answer evaluation, complex scheduling, notifications or additional vectors.
+
+## Phase 4 voice-based reading companion
+
+Open a bookshelf book's **Reading companion**. Choose a recording language, select **Record message**, then **Stop recording** (automatic stop at 29 seconds). **Cancel recording** discards it; failed transcription can be retried without recording again. Review/edit the recognized text, select **Use transcription**, then explicitly **Send message**. Existing typed drafts are preserved. This uses the same conversation persistence, Sarvam 105B context/spoiler precautions and memory-extraction hook as typed messages; recording never sends a message automatically.
+
+Each saved companion response and Reading Memory has **Listen**, language selection, pause/resume, stop and replay. **Automatically listen to new replies** is off by default and applies only to new successful replies, not loaded history. Browser autoplay blocking produces a manual-playback notice. Starting another playback or a recording stops other playback. Speech selection does not translate text. Script-based initial language selection is only a heuristic: Devanagari defaults to Hindi, so choose Marathi explicitly for Marathi text.
+
+### Verified Sarvam contracts (official documentation checked 2026-12-27)
+
+- **Saaras:** explicitly `saaras:v4`, `POST https://api.sarvam.ai/speech-to-text`, multipart `file`, `model`, `mode=transcribe`, `language_code`; server-only `api-subscription-key`. REST accepts up to 30 seconds. Provider formats include WAV, MP3, AAC, AIFF, OGG/Opus, FLAC, MP4/M4A, AMR, WMA and WebM; raw PCM requires mono 16 kHz 16-bit. This reading-companion endpoint deliberately accepts only verifiable mono 16-bit 16 kHz PCM WAV, at most 5 MiB. The browser decodes its MediaRecorder WebM/MP4 locally and converts to WAV; the server validates header/frame bytes and duration and reconstructs only those validated PCM frames before forwarding. No FFmpeg or speech SDK dependency is needed. The pre-existing catalogue voice endpoint is preserved.
+- **Bulbul:** explicitly `bulbul:v4-flash` (not the API's legacy default `bulbul:v3`), `POST https://api.sarvam.ai/text-to-speech`, JSON `text`, `language_code`, `model`, `speech_sample_rate=16000`, `output_audio_codec=wav`. REST permits 1–2,500 characters per request. Responses up to the existing 4,000-character companion limit are split at whitespace/sentence boundaries into at most two chunks of at most 2,400 Unicode characters, then joined into one seekable PCM track. The documented provider default persona is used when `SARVAM_TTS_SPEAKER` is blank (`shubh_enhi_ads`); v4 persona IDs differ from v3 short names. Select an appropriate documented language/persona pairing if overriding it. Provider output formats include WAV, MP3, AAC, FLAC, linear16, mulaw, alaw and Opus; this app uses WAV only. REST sample rates include 8/16/22.05/24/32/44.1/48 kHz; Opus excludes 22.05/32/44.1 kHz.
+- **Languages:** transcription supports `en-IN`, `hi-IN`, `bn-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `od-IN`, `pa-IN`, `ta-IN`, `te-IN`, `gu-IN`, `as-IN`, `ur-IN`, `ne-IN`, `kok-IN`, `ks-IN`, `sd-IN`, `sa-IN`, `sat-IN`, `mni-IN`, `brx-IN`, `mai-IN`, `doi-IN`, plus `unknown` for detection. Playback supports English, Hindi, Bengali, Gujarati, Kannada, Marathi, Punjabi, Tamil, Telugu, Malayalam and Odia (the matching eleven codes). Unsupported playback scripts invite explicit selection rather than promising translation. Only English/Hindi have live smoke coverage here; support/quality in other languages follows provider documentation, not a local quality evaluation.
+- **Pricing:** documented PAYG estimates are ₹0.49/minute of STT (billed per second) and ₹2/1,000 characters for v4 Flash REST TTS, excluding taxes. Configure `SARVAM_STT_INR_PER_MINUTE` and `SARVAM_TTS_INR_PER_1000_CHARS` for your actual account plan. These are estimates, not invoices; failed/timed-out requests may be billed differently.
+
+Official sources: [Saaras model](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras), [transcription REST reference](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe), [Bulbul model](https://docs.sarvam.ai/api/api-guides-tutorials/models/bulbul), [synthesis REST reference](https://docs.sarvam.ai/api-reference/text-to-speech/convert), [v4 persona catalogue](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices) and [current pricing](https://www.sarvam.ai/api-pricing).
+
+The official [language guide](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/how-to/set-the-language) confirms that any v4 persona accepts every supported language; the persona's language tag is not a restriction. Language-specific personas are a quality recommendation, not required for API compatibility.
+
+### Authenticated API, privacy and usage
+
+Apply additive migration `013_reading_voice_usage.sql` with the normal migration runner. Keep `SARVAM_API_KEY` exclusively in `backend/.env`, never a `VITE_` variable. No new service or dependency is required.
+
+- `POST /reading-voice/transcribe`: multipart `file`, `book_id`, optional `language_code=en-IN`. Requires current ownership of the shelf book; returns `transcript`, detected `language_code` and validated `duration_seconds`. It does not create a conversation exchange.
+- `POST /reading-voice/synthesize`: `{ "source_kind": "exchange", "source_id": 123, "language_code": "en-IN" }`, or `source_kind=memory`. The server resolves only this reader's saved assistant response/current memory text; it never trusts client-supplied playback text. Companion playback also requires current shelf membership. Returns base64 WAV, content type, provider call count and cache-hit indication. Memory playback remains available after shelf removal, like the independently saved memory itself.
+- `GET /reading-voice/usage`: only the authenticated reader's lifetime aggregates by operation/model: attempted calls, seconds or characters, mean provider-operation latency, failed/pending attempts and estimated INR. Cache hits/replay make no provider call and add no charge. Metadata-only reservations are serialized in PostgreSQL to cap each reader at 12 provider attempts/minute, including failures and long-response chunks. No automatic paid retries are made. Failed/pending attempts are conservatively included in estimates, not represented as confirmed billing.
+
+Raw recordings are read, canonicalized, forwarded and closed, not persisted by BookAround. Browser buffers are released after transcription, cancel or unmount; failed recognition retains the temporary WAV only for explicit retry. Cancelling an already uploaded request cannot guarantee cancellation of provider work/billing. Sarvam's own data handling remains subject to its policies. No speech text/audio is stored in the usage ledger. Synthesized audio is cached only in process memory for 15 minutes (32 MiB/128-chunk cap), keyed by reader/source/text hash/language/model/persona. Concurrent requests by the same reader coalesce in one process, and successful chunks can be reused after a later chunk fails. Every request rechecks source access before the cache; edits change its hash and deletion/removal prevents subsequent access. Browser replay uses its existing object URL; URLs are revoked on component teardown/content change. Cache is intentionally not shared across workers/restarts; this is a demo-scale bound, not distributed cost control.
+
+### Verification and manual demo
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q tests/test_reading_voice.py tests/test_voice.py -W error
+# Opt-in: real billed English/Hindi TTS -> STT calls, synthetic text, disposable DB.
+.\.venv\Scripts\python.exe -m app.services.evaluate_reading_voice
+
+cd ..\frontend
+npm run lint
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173
+# In another terminal with a Chrome remote-debugging endpoint:
+npm run test:reading-voice-ui
+```
+
+The browser smoke uses real Chromium MediaRecorder/WebAudio PCM conversion and HTML audio playback with deterministic HTTP fixtures; launch Chrome with `--headless=new --remote-debugging-port=9222 --use-fake-ui-for-media-stream --use-fake-device-for-media-stream` and a disposable profile. It covers permissions/cancellation, recognition failure/retry, transcript editing/shared send, default-off and opt-in autoplay, speech failures, playback controls/cache, memory playback, unsupported-browser fallback and 390px layout. It does not claim real microphone/speaker hardware or Safari/mobile-device verification. The separate API evaluator uses actual Saaras/Bulbul and a disposable database; its ignored `logs/reading-voice-evaluation.json` retains text/metrics but no audio. The English/Hindi fixtures each transcribed exactly in the measured run, not a general recognition-quality guarantee.
+
+For a manual check, run backend/frontend, sign in, open a shelf book, record an English or Hindi reflection, edit/use/send it, listen/pause/replay the response and a saved memory, then deny microphone permission and confirm typing still works. HTTPS or localhost is required for microphone access. Autoplay policies, device codecs and language/voice quality vary. Speech failures never disable text chat or memory management. No realtime streaming, continuous listening, cloning, retrieval, new vectors or complex audio infrastructure is implemented.
 
 ## Phase A embeddings
 

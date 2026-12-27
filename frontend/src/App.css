@@ -400,3 +400,16 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
+.voice-controls { display:flex; flex-wrap:wrap; align-items:center; gap:0.6rem; }
+.voice-controls label { display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; }
+.voice-controls select { max-width:100%; padding:0.45rem; border:1px solid var(--border, #d9ded9); border-radius:0.5rem; background:var(--surface, #fff); color:inherit; }
+.reading-playback { margin-top:0.8rem; }
+.reading-playback audio { display:none; }
+.reading-recorder { border:1px solid var(--border, #d9ded9); border-radius:1rem; padding:1rem; margin:1rem 0; }
+.voice-hint { display:block; margin-top:0.6rem; color:var(--text-muted, #526259); font-size:0.8rem; }
+.voice-auto { display:flex; align-items:center; gap:0.6rem; margin:1rem 0; font-size:0.9rem; }
+.voice-auto input { width:auto; }
+.transcription-review { display:grid; gap:0.6rem; margin-top:0.8rem; }
+.transcription-review label { display:grid; gap:0.4rem; }
+.transcription-review textarea { width:100%; box-sizing:border-box; resize:vertical; border:1px solid var(--border, #d9ded9); padding:0.7rem; border-radius:0.6rem; font:inherit; }
+@media (max-width:480px) { .voice-controls { align-items:stretch; } .voice-controls label { width:100%; flex-wrap:wrap; } .reading-recorder { padding:0.75rem; } }

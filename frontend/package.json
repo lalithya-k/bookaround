@@ -13,6 +13,7 @@
     "test:bookshelf-ui": "node scripts/bookshelf-ui-smoke.mjs",
     "test:companion-ui": "node scripts/companion-ui-smoke.mjs",
     "test:memories-ui": "node scripts/memories-ui-smoke.mjs",
+    "test:reading-voice-ui": "node scripts/reading-voice-ui-smoke.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

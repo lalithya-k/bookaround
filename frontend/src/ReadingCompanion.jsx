@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Alert, BookCover, Button, PageHeader, Spinner } from "./components";
+import { ReadingPlayback, ReadingRecorder } from "./ReadingVoice";
 
 export default function ReadingCompanion({ token, bookId }) {
   const [state, setState] = useState(null);
@@ -12,6 +13,8 @@ export default function ReadingCompanion({ token, bookId }) {
   const [pending, setPending] = useState("");
   const [resetting, setResetting] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
+  const [autoPlayback, setAutoPlayback] = useState(false);
+  const [autoSpeakId, setAutoSpeakId] = useState(null);
   const pendingRequest = useRef(null);
   const controller = useRef(null);
   const active = useRef(true);
@@ -44,6 +47,7 @@ export default function ReadingCompanion({ token, bookId }) {
       setState((current) => ({ ...current, revision: response.revision,
         exchanges: current.exchanges.some((item) => item.exchange_id === response.exchange.exchange_id) ? current.exchanges : [...current.exchanges, response.exchange] }));
       setInput(""); pendingRequest.current = null;
+      setAutoSpeakId(autoPlayback ? response.exchange.exchange_id : null);
     } catch (caught) {
       if (active.current) {
         setInput(message);
@@ -86,16 +90,18 @@ export default function ReadingCompanion({ token, bookId }) {
     <div className="companion-book"><BookCover title={state.book.title} coverUrl={state.book.cover_url} compact /><div><strong>{state.book.authors?.join(", ") || state.book.author || "Author not listed"}</strong><p>{status}{state.book.progress_pages != null ? ` · Page ${state.book.progress_pages}` : state.book.progress_percent != null ? ` · ${state.book.progress_percent}%` : ""}</p><small>{state.book.reading_status === "READ" ? "Whole-book discussion is available, with uncertainty acknowledged." : "Spoiler precautions are on. Tell the companion what you have already encountered."}</small></div></div>
     <p className="companion-notice">{state.source_notice}</p>
     <p className="companion-notice">Meaningful reflections in your own words may be saved privately as Reading Memories. You can review, edit or delete them there.</p>
+    <label className="voice-auto"><input type="checkbox" checked={autoPlayback} onChange={event=>{setAutoPlayback(event.target.checked);if(!event.target.checked){setAutoSpeakId(null);window.dispatchEvent(new Event('bookaround-stop-audio'));}}} />Automatically listen to new replies (off by default)</label>
     <div className="companion-starters" aria-label="Conversation starters">{state.starters.map((starter) => <button key={starter} disabled={busy || olderBusy || loading || resetting} onClick={() => send(starter)}>{starter}</button>)}</div>
     <div className="companion-thread" aria-label="Reading conversation" aria-live="polite" aria-busy={busy}>
       {state.has_more && <Button variant="ghost" disabled={busy || olderBusy} onClick={older}>{olderBusy ? "Loading…" : "Load earlier messages"}</Button>}
       {!state.exchanges.length && !busy && <div className="companion-empty"><h2>What stayed with you?</h2><p>Ask a question, share a reaction, or choose an idea above. You can start without notes.</p></div>}
-      {state.exchanges.map((item) => <div className="companion-exchange" key={item.exchange_id}><article className="companion-message companion-message--user"><span>You</span><p dir="auto">{item.user_message}</p></article><article className="companion-message companion-message--assistant"><span>Reading companion{item.familiarity !== "familiar" ? " · limited familiarity" : ""}</span><p dir="auto">{item.assistant_message}</p></article></div>)}
+      {state.exchanges.map((item) => <div className="companion-exchange" key={item.exchange_id}><article className="companion-message companion-message--user"><span>You</span><p dir="auto">{item.user_message}</p></article><article className="companion-message companion-message--assistant"><span>Reading companion{item.familiarity !== "familiar" ? " · limited familiarity" : ""}</span><p dir="auto">{item.assistant_message}</p><ReadingPlayback token={token} sourceKind="exchange" sourceId={item.exchange_id} text={item.assistant_message} autoPlay={autoPlayback && autoSpeakId===item.exchange_id} /></article></div>)}
       {pending && <article className="companion-message companion-message--user"><span>You · sending</span><p dir="auto">{pending}</p></article>}
       {busy && !resetting && <Spinner label="Thinking about your reading…" />}<div ref={end} />
     </div>
     <Alert>{error}</Alert>
     {error && <Button variant="ghost" disabled={busy} onClick={load}>Reload conversation</Button>}
+    <ReadingRecorder token={token} bookId={bookId} disabled={busy || olderBusy || loading || resetting} onTranscript={text=>{const combined=[input.trim(),text].filter(Boolean).join('\n');if(combined.length>2000){setError('The combined message exceeds 2000 characters. Shorten your typed draft or transcription first.');return false;}setInput(combined);setError('');return true;}} />
     <form className="companion-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><label htmlFor="companion-message">Talk about this book</label><textarea id="companion-message" dir="auto" rows="3" maxLength="2000" value={input} onChange={(event) => setInput(event.target.value)} disabled={busy || olderBusy || loading || resetting} placeholder="An idea or character made me think…" /><div><small>{input.length}/2000 · Saved privately after a successful reply</small><Button disabled={busy || olderBusy || loading || resetting || !input.trim()}>{busy ? "Please wait…" : "Send message"}</Button></div></form>
 {resetting && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset this conversation?</h2><p>This deletes the saved messages for this book. Your bookshelf, reading progress and saved Reading Memories stay as they are.</p><Alert>{error}</Alert><div className="modal__actions"><Button variant="ghost" disabled={busy} onClick={() => setResetting(false)}>Keep conversation</Button><Button disabled={busy} onClick={reset}>{busy ? "Resetting…" : "Delete messages"}</Button></div></section></div>}
   </section>;

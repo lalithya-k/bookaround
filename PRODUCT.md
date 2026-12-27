@@ -145,6 +145,14 @@ A reader can resume a private conversation for each bookshelf book, discuss idea
 - A shared pipeline reads persisted exchanges regardless of input method. Checkpoints prevent successful batches from being processed again; trivial/duplicate prefilters and near-duplicate validation limit unnecessary calls and duplicate memories. Extraction failure must never interrupt the companion reply.
 - Plain `text` is the reusable memory content for future Bulbul playback. Phase 3 adds no Saaras/Bulbul calls, speech fields, vector infrastructure, quizzes, flashcards, push notifications or community social features.
 
+### Phase 4 voice-based reading companion (2026-12-27)
+- Optional microphone messages use Saaras through the authenticated backend. Record, stop, cancel and retry; review/edit recognition before explicitly using and sending the transcript. Text remains available without microphone permission or working voice services.
+- Listen to saved companion responses and reading memories with Bulbul. Pause, stop and replay; optional automatic playback applies only to new replies and is disabled by default. Language selection is explicit and does not translate text.
+- Voice-confirmed messages enter the existing conversation and memory pipeline unchanged. Memory content remains private Unicode plain text with no speech-specific schema changes.
+- Backend verifies PCM audio format, bytes and actual duration, authorizes each saved-text playback, chunks long synthesis requests, bounds ephemeral audio caching, and records provider attempts/latency/estimated cost without storing recordings or transcripts in telemetry.
+- Saaras v4 REST supports English and 22 Indian languages; Bulbul v4 Flash REST supports English and ten Indian languages. Provider availability and quality vary. Use HTTPS or localhost for microphone access, acknowledge recognition errors and browser autoplay restrictions, and preserve the text fallback.
+- No real-time streaming, continuous listening, voice cloning, additional retrieval or complex audio infrastructure.
+
 ## 7. Shared product experience
 - One account and coherent navigation across discovery, borrowing, community and reading workspace.
 - Reuse the same canonical book identity across listings, shelves, reviews and notes.

@@ -73,6 +73,8 @@ class SarvamService:
 
         try:
             payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError
         except ValueError as exc:
             raise SarvamAPIError("Sarvam returned an invalid response") from exc
 

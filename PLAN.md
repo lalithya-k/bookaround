@@ -158,7 +158,7 @@ Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the
 - [ ] Add ratings/reviews on book details, with edit/delete for owner and rating validation. Respect visibility preferences; never publish private notes.
 - [ ] Connect followed-reader popularity to discovery if meaningful data exists.
 
-Community Phase 1 stops before public/social behavior: reviews, ratings, feeds and follows remain unimplemented. Reading companion Phase 2 and reading memories Phase 3 are implemented separately; voice remains deferred.
+Community Phase 1 stops before public/social behavior: reviews, ratings, feeds and follows remain unimplemented. Reading companion Phase 2, reading memories Phase 3 and optional reading voice Phase 4 are implemented separately.
 
 ### D3.4 — Phase 3 reading memories
 - [x] Verify existing bookshelf and companion APIs/UI before changes.
@@ -168,6 +168,16 @@ Community Phase 1 stops before public/social behavior: reviews, ratings, feeds a
 - [x] Build responsive Reading Memories with book filter, edit/delete, source revisit, and seven-day Remember This? resurfacing.
 - [x] Keep canonical Unicode plain text ready for future playback; no Saaras/Bulbul integration or new vector infrastructure.
 - [x] Verify tests/build/browser journeys and a live fiction/nonfiction extraction corpus; record actual quality, token usage and limitations in PROGRESS.md.
+
+### D3.5 — Phase 4 voice-based reading companion
+- [x] Verify existing companion/memory APIs and production browser journeys before changes.
+- [x] Consult official current Saaras/Bulbul model, REST contract, language, format, limit and pricing documentation.
+- [x] Add microphone record/stop/cancel/retry, local PCM conversion, authenticated format/size/duration checks and editable review before explicit sending.
+- [x] Reuse unchanged saved-conversation and input-independent memory pipelines.
+- [x] Add authorized saved-response/memory playback, pause/stop/replay and default-off autoplay for new replies.
+- [x] Chunk long responses within provider limits, bound ephemeral synthesis caching, keep keys backend-only, preserve text fallback and track attempts/latency/estimated INR.
+- [x] Exercise actual English/Hindi Saaras and Bulbul calls, deterministic backend/browser regressions, lint and production build; report results/limits in PROGRESS.md.
+- [x] Update setup/environment examples. No streaming, continuous listening, cloning, new retrieval or audio infrastructure.
 
 ### D3 gate
 Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.

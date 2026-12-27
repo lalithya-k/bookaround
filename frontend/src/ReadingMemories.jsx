@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Alert, Button, EmptyState, PageHeader, Spinner, formatDate } from "./components";
+import { ReadingPlayback } from "./ReadingVoice";
 
 const CATEGORIES = { PERSONAL_REFLECTION: "Personal reflection", KEY_TAKEAWAY: "Key takeaway", STORY_MEMORY: "Character or story memory", INTERESTING_IDEA: "Interesting idea" };
 
@@ -71,7 +72,7 @@ export default function ReadingMemories({ token, initialBookId = "" }) {
     catch(error){if(mounted.current)setMessage({type:'error',text:error.message});}
     finally{if(mounted.current)setBusy(false);}
   };
-  const card = (item) => <article className="memory-card" key={item.memory_id}><div className="memory-card__meta"><span>{CATEGORIES[item.category]}</span><small>{formatDate(item.created_at)}{item.is_edited ? ' · Edited by you' : ''}</small></div><h3>{item.book_title}</h3><p dir="auto">{item.text}</p><div className="memory-card__actions"><Button variant="ghost" disabled={busy} onClick={()=>revisit(item)}>Revisit</Button><Button variant="ghost" disabled={busy} onClick={()=>{setMessage({type:'',text:''});setEditing({...item});}}>Edit</Button><Button variant="danger" disabled={busy} onClick={()=>remove(item)}>Delete</Button></div></article>;
+  const card = (item) => <article className="memory-card" key={item.memory_id}><div className="memory-card__meta"><span>{CATEGORIES[item.category]}</span><small>{formatDate(item.created_at)}{item.is_edited ? ' · Edited by you' : ''}</small></div><h3>{item.book_title}</h3><p dir="auto">{item.text}</p><ReadingPlayback token={token} sourceKind="memory" sourceId={item.memory_id} text={item.text} /><div className="memory-card__actions"><Button variant="ghost" disabled={busy} onClick={()=>revisit(item)}>Revisit</Button><Button variant="ghost" disabled={busy} onClick={()=>{setMessage({type:'',text:''});setEditing({...item});}}>Edit</Button><Button variant="danger" disabled={busy} onClick={()=>remove(item)}>Delete</Button></div></article>;
   return <section className="content-section memories-page"><a className="back-link" href="#/community">← Back to bookshelf</a><PageHeader eyebrow="Your reading life" title="Reading Memories" description="Keep what stayed with you, and return to it over time." />
     <p className="memory-privacy">Private to you. These are your reflections and recollections, not verified book facts. Memories are selected from your own words; you can edit or delete them.</p>
     <div className="memory-toolbar"><label>Filter by book<select aria-label="Filter memories by book" value={bookId} disabled={busy} onChange={event=>{setRevisited(null);setEditing(null);setMessage({type:'',text:''});setBookId(event.target.value);}}><option value="">All books</option>{books.map(book=><option key={book.book_id} value={book.book_id}>{book.title} ({book.memory_count})</option>)}</select></label><Button variant="ghost" disabled={busy || loading || !bookId || !books.some(book=>String(book.book_id)===bookId && book.pending_exchanges>0)} onClick={extract}>{busy ? 'Please wait…' : 'Find memories from conversation'}</Button><Button variant="ghost" disabled={busy || loading} onClick={load}>Refresh memories</Button></div>
