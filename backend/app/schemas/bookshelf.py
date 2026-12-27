@@ -53,4 +53,3 @@ class BookshelfStats(BaseModel):
     read: int
     pages_read: int
     completed_this_year: int
-

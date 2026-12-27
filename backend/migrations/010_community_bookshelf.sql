@@ -24,4 +24,3 @@ ALTER TABLE user_book ADD CONSTRAINT user_book_reading_dates_check
 
 CREATE INDEX IF NOT EXISTS idx_user_book_user_status_updated
     ON user_book (user_id, reading_status, updated_at DESC);
-

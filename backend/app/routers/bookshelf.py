@@ -106,4 +106,3 @@ def remove_bookshelf_book(book_id: int, current_user: CurrentUser):
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Book is not on your bookshelf")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
