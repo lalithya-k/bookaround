@@ -147,10 +147,14 @@ Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the
 - [ ] Test useful and empty notes, invalid diagram output, correct/partial/incorrect answers and provider failures. Keep notes private and send only selected context to the AI provider.
 
 ### D3.3 — Community
+- [x] Phase 1 foundation: extend `user_book` with progress/dates/timestamps and expose authenticated personal bookshelf CRUD, moves, statistics and return-history synchronization.
+- [x] Replace the Community placeholder with responsive Want to Read, Currently Reading and Read tabs; add catalogue, detail and AI-discovery shelf actions.
 - [ ] Add reader profiles, public shelves, follow/unfollow, followers/following; prevent duplicate/self follows.
 - [ ] Generate activity from permitted shelf transitions and published reviews; show followed-reader activity with pagination and empty states.
 - [ ] Add ratings/reviews on book details, with edit/delete for owner and rating validation. Respect visibility preferences; never publish private notes.
 - [ ] Connect followed-reader popularity to discovery if meaningful data exists.
+
+Phase 1 deliberately stops before public/social behavior: reviews, ratings, feeds, follows, AI reading-companion conversations, voice and memory extraction remain unimplemented.
 
 ### D3 gate
 Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.

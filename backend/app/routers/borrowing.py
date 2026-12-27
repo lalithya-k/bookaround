@@ -385,6 +385,18 @@ def confirm_return(loan_id: int, current_user: CurrentUser):
                 (copy[0],),
             )
             cursor.execute(
+                """INSERT INTO user_book(user_id, book_id, reading_status, progress_pages,
+                    progress_percent, started_on, completed_on)
+                SELECT %s, book_id, 'READ', NULL, 100, %s, CURRENT_DATE
+                FROM physical_copy WHERE copy_id = %s
+                ON CONFLICT(user_id, book_id) DO UPDATE SET
+                    reading_status='READ', progress_pages=NULL, progress_percent=100,
+                    started_on=COALESCE(user_book.started_on, EXCLUDED.started_on),
+                    completed_on=COALESCE(user_book.completed_on, EXCLUDED.completed_on),
+                    updated_at=CURRENT_TIMESTAMP""",
+                (borrow[2], borrow[9], copy[0]),
+            )
+            cursor.execute(
                 """
                 UPDATE lender_earning
                 SET status = 'AVAILABLE', available_at = COALESCE(available_at, CURRENT_TIMESTAMP)

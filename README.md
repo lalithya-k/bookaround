@@ -49,6 +49,28 @@ npm run lint
 npm run build
 ```
 
+## Community foundation: personal bookshelf
+
+The authenticated `#/community` route is the reader's private bookshelf. Books use the existing canonical catalogue identity and can be placed in Want to Read, Currently Reading or Read independently of physical borrowing. A reading record supports either page or percentage progress, optional start/completion dates and reusable timestamps for later companion/social work. Confirming a physical-book return automatically preserves that book in the borrower's Read history.
+
+Authenticated API surface:
+
+- `GET /bookshelf` (optional `reading_status` filter) and `GET /bookshelf/stats`
+- `PUT /bookshelf/{book_id}` to add or move one canonical book and update progress/dates
+- `DELETE /bookshelf/{book_id}` to explicitly remove the reader's record
+
+Apply migration `010_community_bookshelf.sql` through the normal migration runner. Targeted checks are:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q tests/test_bookshelf.py -W error
+
+cd ..\frontend
+npm run test:bookshelf-ui
+```
+
+The browser smoke expects a Chromium debugging endpoint at `127.0.0.1:9222` and the production preview at `127.0.0.1:4173`. Phase 1 is personal-only: public shelves, follows, feeds, ratings/reviews, notes and AI reading-companion features are not implemented here.
+
 ## Phase A embeddings
 
 BookAround uses Sarvam Token Factory `embeddinggemma-2` for the semantic foundation. Inputs contain only catalogue title, authors, subjects and available description, prefixed as required by the provider. Vectors are persisted in PostgreSQL with their model/version, input format version, SHA-256 content hash and source metadata timestamp.

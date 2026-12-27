@@ -4,12 +4,12 @@
 
 ## 1. Current status
 
-- Last updated: 2026-12-26 (discovery quality refinement)
-- Current milestone: Conversational discovery quality refinement verified
-- Overall status: Catalogue and discovery Phases A–D are implemented. Quality refinements accept broad/mood/goal requests, separate mandatory filters from inferred preferences and distinguish retrieval/provider outcomes. Final acceptance measurements are recorded in section 16 below.
-- Current branch: `feature/ai-discovery` (local only; not merged or pushed)
-- Existing data: Preserved; 2,572 canonical books have 2,572 current embeddings. This refinement adds no migrations or ingestion/generation writes.
-- Next task: Rehearse discovery-to-borrowing with the configured providers; separately resolve the Razorpay refund balance and deployed webhook verification limitations.
+- Last updated: 2026-12-27 (community foundation Phase 1)
+- Current milestone: Personal bookshelf foundation implemented; final verification recorded in section 17.
+- Overall status: P2P and discovery remain implemented. Community Phase 1 adds private reading shelves, progress, dates, statistics and returned-loan history without adding public/social or memorization features.
+- Current branch: `feature/ai-memorization` (local only; not merged or pushed)
+- Existing data: Preserved through additive migration `010_community_bookshelf.sql`; canonical catalogue and embeddings are unchanged.
+- Next task: Build the separately scoped notes/reading-companion milestone or continue Community Phase 2 public profiles/follows after product approval.
 
 ### Status legend
 
@@ -336,3 +336,11 @@ Phase 3 verification used only uniquely prefixed disposable databases. The exist
 - **Representative results:** focus/procrastination returned The Now Habit, Eat That Frog! and Atomic Habits; Hindi habits returned Atomic Habits, Tiny Habits, Discipline is Destiny and How to Organize Yourself; Dune similarity returned Dune Messiah, God Emperor of Dune, Red Mars and Children of Time. Open discovery in the actual UI returned The Glass Castle, A Short History of Nearly Everything, All the Light We Cannot See, Americanah and Sapiens. The constrained availability/10 km/100-rupee follow-up returned genuine no-results with filters retained. Positive ISBN `9781402523809` returned Dune with zero LLM calls; missing edition ISBN `9780441172719` returned no-results instead of unrelated books.
 - **Verification:** final `pytest -q -W error` passed 64 tests in 71.87 seconds against an isolated migrated PostgreSQL database; `pip check` reported no broken requirements. Frontend Oxlint, Vite production build (20 modules) and deterministic discovery browser regression passed. The final real Chrome journey passed broad discovery, hopeful mood, adventurous follow-up and Hindi habits with 4–5 actual catalogue cards per response. The deterministic journey additionally covered exact lookup, unavailable books, no results, errors/retry, mobile layout and details/borrow navigation. Existing payment, return, authentication, migration, catalogue and embedding regressions remain green. Coverage audit still reports 2,572/2,572 current embeddings, zero stale/pending rows, 768 dimensions and 11,714,560 bytes; no embeddings were regenerated.
 - **Artifacts/next action:** the reusable 30-case corpus and live browser helper are committed; raw API reports, screenshots and diagnostics remain in ignored `logs/`. The temporary diagnostic API was stopped. Continue normal discovery-to-borrowing demo verification; calibrating match strength, broader language-name mapping and larger human relevance evaluation are future refinements. Provider errors remain visible and retryable rather than being disguised as genre questions or fabricated recommendations. No frontend redesign, persistent conversation store, community, memorization, migration or unrelated P2P changes were introduced.
+
+## 17. Community foundation Phase 1 (2026-12-27)
+
+- **Storage/API:** additive migration `010_community_bookshelf.sql` extends the existing `user_book` primary key with mutually exclusive page/percentage progress, optional dates and audit timestamps. Authenticated `GET /bookshelf`, `GET /bookshelf/stats`, `PUT /bookshelf/{book_id}` and `DELETE /bookshelf/{book_id}` derive ownership from JWT identity, validate canonical books/page limits/dates and use conflict-safe updates to prevent duplicates.
+- **Reading history:** lender confirmation of a return now upserts the borrower's canonical book into Read with 100% completion and retained start/completion dates. The physical-copy lifecycle and availability restoration remain unchanged.
+- **Frontend:** Community is now a private personal bookshelf with three tabs, five basic statistics, responsive cards, status moves, progress-mode/date editing and removal. Reusable quick actions appear on catalogue cards, book details and AI-discovery recommendations; adding a book does not require a loan.
+- **Scope:** public profiles/shelves, follows, feeds, reviews, ratings, notes, AI companion conversations, voice and memory extraction are intentionally not included.
+- **Verification:** focused bookshelf tests passed 3/3. Full `pytest -q -W error` passed 67 tests in 101.63 seconds against isolated migrated PostgreSQL databases. Frontend Oxlint passed and Vite built 20 modules in 0.49 seconds. The deterministic production-preview Chrome journey passed catalogue and detail actions, shelf tabs/statistics, a percentage-progress status move and 390px mobile layout. The browser test mocks the HTTP boundary; backend API persistence and authorization are covered separately by pytest.

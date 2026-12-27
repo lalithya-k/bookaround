@@ -105,6 +105,13 @@ Book discussion groups and general reader-to-reader private messaging. Transacti
 ### Acceptance criteria
 A reader can follow another reader, see permitted reading activity and publish a rating/review visible on the relevant book page. Private notes and private activity must not leak into the public feed.
 
+### Phase 1 community foundation (completed 2026-12-27)
+- Each authenticated reader has one persistent personal bookshelf over canonical book IDs with Want to Read, Currently Reading and Read states.
+- Books can be added independently from catalogue, detail and AI-discovery results without borrowing a physical copy. A single `(user_id, book_id)` record prevents duplicates and supports status moves.
+- Reading progress supports either current page or percentage, plus optional start and completion dates. Basic totals cover shelf size, active books, completed books, recorded pages and completions this year.
+- Confirming a borrowed-book return creates or updates the borrower's Read record so completed borrowing contributes to reusable reading history.
+- This phase is private and personal. Public profiles/shelves, follows, activity, ratings and reviews remain later community phases; notes, companion conversations, voice and memory extraction remain separate memorization work.
+
 ## 6. Memorization and AI reading companion
 
 ### P0
