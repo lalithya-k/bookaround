@@ -95,7 +95,41 @@ cd ..\frontend
 npm run test:companion-ui
 ```
 
-Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and `BOOKAROUND_APP_URL` (default `http://127.0.0.1:4173`). Their HTTP boundary is deterministic; the separate live evaluator exercises authenticated APIs, actual provider replies and persisted history across popular fiction, nonfiction, lesser-known titles and a clearly synthetic unknown-book case. Reports remain in ignored `logs/companion-evaluation.json`. No memory extraction, voice, social features, notes or new retrieval pipeline are included.
+Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and `BOOKAROUND_APP_URL` (default `http://127.0.0.1:4173`). Their HTTP boundary is deterministic; the separate live evaluator exercises authenticated APIs, actual provider replies and persisted history across popular fiction, nonfiction, lesser-known titles and a clearly synthetic unknown-book case. Reports remain in ignored `logs/companion-evaluation.json`. Phase 3 below adds memory extraction; running companion evaluation now also triggers eligible background memory work. Voice, social features, notes and new retrieval pipelines remain outside these milestones.
+
+## Phase 3 reading memories
+
+Open **Community → Reading Memories**, or the book-specific link in the companion. Meaningful exchanges are processed after the companion response, and you can find memories from an existing conversation by choosing a book and clicking **Find memories from conversation**. Use **Refresh memories** if a background extraction is still running.
+
+The existing Sarvam 105B client selects up to four exact reader excerpts from a batch of up to eight new exchanges. Structured output supplies the source exchange ID, category and excerpt; the server verifies that the excerpt actually occurs in the reader's message. Short messages up to 800 characters must be preserved whole when selected so negation and attribution are retained. Assistant replies provide limited unverified context, never source evidence. Saved memories represent the reader's own recollections and interpretations, not verified book facts.
+
+Categories are Personal reflection, Key takeaway, Character or story memory, and Interesting idea. All memories are private and stored as reusable Unicode plain `text`, with original `source_excerpt`, user/book IDs, source conversation/exchange and timestamps. Reader edits retain the original source. This format can feed future Bulbul playback without schema changes; extraction consumes persisted exchanges and is independent of text versus future voice input. No Saaras or Bulbul calls are made in this phase.
+
+Migration `012_reading_memories.sql` adds memory and checkpoint tables. The pipeline skips short/trivial inputs and obvious duplicates without an LLM call. Unicode normalization, exact hashes, overlap and sequence similarity suppress duplicates within each user's book, with checks for changed negation/quantities. Successful and no-memory batches advance the checkpoint. A 90-second lease prevents concurrent extraction; provider failure leaves the cursor unchanged and sets a five-minute cooldown. Background tasks are best effort; unprocessed exchanges remain in PostgreSQL and can resume on a later companion message or the explicit recovery action. One run handles at most eight exchanges; repeat the action if more remain. Model context includes at most 40 prior memories for deduplication, while server checks consider all saved memories for that book.
+
+Authenticated endpoints:
+
+- `GET /reading-memories?book_id=...&before_id=...&limit=20`: paginated private memories.
+- `GET /reading-memories/books`: the reader's books, memory counts and pending exchange counts.
+- `GET /reading-memories/remember?book_id=...`: up to three memories at least seven days old and not revisited within seven days; reads do not mark them visited.
+- `POST /reading-memories/extract` with `{ "book_id": 47 }`: recover one pending batch independently of the conversation request.
+- `PATCH /reading-memories/{id}` with `text`, `category`, and `expected_updated_at`: edit with concurrent-change and duplicate protection.
+- `DELETE /reading-memories/{id}` and `POST /reading-memories/{id}/revisit`: remove or explicitly revisit a memory.
+
+Resetting a companion conversation retains independently saved memories and original excerpts, while clearing their deleted exchange references. Removing a shelf book also retains private memories. Deleting a memory removes its text; already processed conversations are not re-extracted to restore it. A genuinely new later message may create a new memory.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.migrations
+.\.venv\Scripts\python.exe -m pytest -q tests/test_memories.py -W error
+# Live Sarvam extraction from labeled synthetic fiction/nonfiction conversations in a disposable DB:
+.\.venv\Scripts\python.exe -m app.services.evaluate_memories
+
+cd ..\frontend
+npm run test:memories-ui
+```
+
+The evaluation report stays in ignored `logs/memory-evaluation.json`. Category distinctions are subjective and lexical deduplication can miss paraphrases across languages or suppress closely overlapping ideas. Small evaluations do not establish general accuracy. Memories can include plot details the reader already mentioned. There are no quizzes, flashcards, answer evaluation, complex scheduling, notifications or additional vectors.
 
 ## Phase A embeddings
 

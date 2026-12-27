@@ -175,5 +175,6 @@ def reset_conversation(user_id, book_id, expected_revision):
         if revision != expected_revision:
             raise HTTPException(409, "Conversation changed. Reload it before resetting.")
         cursor.execute("DELETE FROM reading_exchange WHERE conversation_id=%s", (conv_id,))
+        cursor.execute("UPDATE reading_memory_checkpoint SET lease_token=NULL,lease_until=NULL,retry_after=NULL WHERE conversation_id=%s", (conv_id,))
         cursor.execute("UPDATE reading_conversation SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE conversation_id=%s", (conv_id,))
     return {"revision": revision+1}

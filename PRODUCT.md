@@ -137,6 +137,14 @@ A reader can resume a private conversation for each bookshelf book, discuss idea
 - Readers can reset their saved conversation after confirmation. Provider failures retain existing messages and permit retry; concurrent sends/reset/progress changes cannot silently overwrite each other.
 - Automatic memory extraction, notes, diagrams, voice and social features are outside this milestone.
 
+### Phase 3 reading memories (2026-12-27)
+- Automatically select meaningful reader-authored excerpts from saved companion exchanges using structured Sarvam 105B output. Categories distinguish personal reflections, key takeaways, character/story memories and interesting ideas. Greetings, trivial replies, unrelated requests and unadopted assistant claims are excluded.
+- Store each memory privately by user and canonical book, with source conversation/exchange, original excerpt, editable Unicode plain text and timestamps. These are reader recollections rather than independently verified book facts. Editing never changes the original provenance.
+- Reading Memories supports book-wise filtering, editing, deletion and revisiting the source excerpt. Saved memories survive conversation reset; the source exchange becomes unavailable but the original excerpt remains.
+- Remember This? resurfaces up to three memories saved at least seven days ago and not revisited within seven days. This is a simple in-app reminder with no grading or spaced-repetition algorithm.
+- A shared pipeline reads persisted exchanges regardless of input method. Checkpoints prevent successful batches from being processed again; trivial/duplicate prefilters and near-duplicate validation limit unnecessary calls and duplicate memories. Extraction failure must never interrupt the companion reply.
+- Plain `text` is the reusable memory content for future Bulbul playback. Phase 3 adds no Saaras/Bulbul calls, speech fields, vector infrastructure, quizzes, flashcards, push notifications or community social features.
+
 ## 7. Shared product experience
 - One account and coherent navigation across discovery, borrowing, community and reading workspace.
 - Reuse the same canonical book identity across listings, shelves, reviews and notes.

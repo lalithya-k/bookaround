@@ -84,3 +84,14 @@ def client(isolated_test_database):
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def mock_background_memory_provider(monkeypatch):
+    # Automated tests never spend live provider quota through post-response tasks.
+    from app.discovery.llm import StructuredCompletion
+    from app.schemas.memory import MemoryExtraction
+    class EmptyMemoryChat:
+        def complete_structured(self, **kwargs):
+            return StructuredCompletion(MemoryExtraction(memories=[]),0,0,0,0)
+    monkeypatch.setattr('app.services.reading_memories.SarvamChatService', lambda **kw: EmptyMemoryChat())

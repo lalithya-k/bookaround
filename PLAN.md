@@ -158,7 +158,16 @@ Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the
 - [ ] Add ratings/reviews on book details, with edit/delete for owner and rating validation. Respect visibility preferences; never publish private notes.
 - [ ] Connect followed-reader popularity to discovery if meaningful data exists.
 
-Community Phase 1 stops before public/social behavior: reviews, ratings, feeds and follows remain unimplemented. Reading companion Phase 2 is implemented separately above; voice and memory extraction remain deferred.
+Community Phase 1 stops before public/social behavior: reviews, ratings, feeds and follows remain unimplemented. Reading companion Phase 2 and reading memories Phase 3 are implemented separately; voice remains deferred.
+
+### D3.4 — Phase 3 reading memories
+- [x] Verify existing bookshelf and companion APIs/UI before changes.
+- [x] Add private memory storage and durable per-conversation processing checkpoints, leases and failure cooldown.
+- [x] Reuse structured Sarvam 105B output to select exact reader excerpts and classify four categories; validate provenance and suppress exact/near duplicates.
+- [x] Process persisted exchanges independently of input method after successful companion responses; failures cannot interrupt saved conversations. Provide explicit recovery of pending conversation batches.
+- [x] Build responsive Reading Memories with book filter, edit/delete, source revisit, and seven-day Remember This? resurfacing.
+- [x] Keep canonical Unicode plain text ready for future playback; no Saaras/Bulbul integration or new vector infrastructure.
+- [x] Verify tests/build/browser journeys and a live fiction/nonfiction extraction corpus; record actual quality, token usage and limitations in PROGRESS.md.
 
 ### D3 gate
 Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.

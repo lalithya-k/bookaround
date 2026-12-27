@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import heroArt from "./assets/hero.png";
 import ReadingCompanion from "./ReadingCompanion";
+import ReadingMemories from "./ReadingMemories";
 import {
   Alert, BookCover, Button, EmptyState, Icon, PageHeader, Spinner,
   StatusPill, formatDate, formatFee,
@@ -701,6 +702,7 @@ function BookshelfPage({ token }) {
   const edit = (book) => setEditing({ ...book, progress_mode: book.progress_pages != null ? "pages" : "percent", progress_value: book.progress_pages ?? book.progress_percent ?? "" });
   return <section className="content-section bookshelf-page">
     <PageHeader eyebrow="Your reading life" title="Personal bookshelf" description="Plan what to read, track progress, and keep a lasting reading history." action={<Button variant="ghost" onClick={() => go("/home")}>Add from catalogue</Button>} />
+    <div className="bookshelf-memory-link"><a className="button button--ghost" href="#/memories">Reading Memories</a><small>Keep meaningful thoughts from your reading conversations.</small></div>
     {stats && <div className="reading-stats"><div><strong>{stats.total_books}</strong><span>Total books</span></div><div><strong>{stats.currently_reading}</strong><span>In progress</span></div><div><strong>{stats.read}</strong><span>Books read</span></div><div><strong>{stats.pages_read.toLocaleString()}</strong><span>Pages read</span></div><div><strong>{stats.completed_this_year}</strong><span>Finished this year</span></div></div>}
     <div className="library-tabs" role="tablist">{Object.entries(SHELF_LABELS).map(([value, label]) => <button role="tab" aria-selected={tab === value} className={tab === value ? "is-active" : ""} key={value} onClick={() => setTab(value)}>{label}<span>{books.filter((book) => book.reading_status === value).length}</span></button>)}</div>
     <Alert type={message.type}>{message.text}</Alert>
@@ -857,6 +859,7 @@ export default function BookaroundApp() {
     if (path === "/library") return <LibraryPage token={session.token} />;
     if (path === "/discover") return <DiscoverPage key={session.user?.user_id} token={session.token} userId={session.user?.user_id} />;
     if (path.startsWith("/community/books/")) return <ReadingCompanion key={`${session.user?.user_id}-${path.split("/")[3]}`} token={session.token} bookId={path.split("/")[3]} />;
+    if (path.startsWith("/memories")) return <ReadingMemories key={`${session.user?.user_id}-${path}`} token={session.token} initialBookId={new URLSearchParams(path.split('?')[1]).get('book_id') || ''} />;
     if (path === "/community") return <BookshelfPage key={session.user?.user_id} token={session.token} />;
     if (path === "/profile") return <ProfilePage user={session.user} token={session.token} onUserUpdated={(user) => setSession((current) => ({ ...current, user }))} onLogout={logout} />;
     return <HomePage token={session.token} />;

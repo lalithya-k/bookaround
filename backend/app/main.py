@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, users, bookshelf, catalogue, borrowing, companion, coordination, copies, dashboard, discovery, locations, payments, voice
+from app.routers import auth, users, bookshelf, catalogue, borrowing, companion, coordination, copies, dashboard, discovery, locations, memories, payments, voice
 
 from app.database import get_connection
 
@@ -27,6 +27,7 @@ app.include_router(locations.router)
 app.include_router(discovery.router)
 app.include_router(bookshelf.router)
 app.include_router(companion.router)
+app.include_router(memories.router)
 
 @app.get("/health")
 def health_check():
