@@ -19,6 +19,7 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
             "008_persistent_catalogue.sql",
             "009_book_embeddings.sql",
             "010_community_bookshelf.sql",
+            "011_reading_companion.sql",
             ]
 
             cursor.execute(

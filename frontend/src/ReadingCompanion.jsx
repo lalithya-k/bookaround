@@ -1,0 +1,100 @@
+/* oxlint-disable react/set-state-in-effect -- effects load authenticated remote state */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import { Alert, BookCover, Button, PageHeader, Spinner } from "./components";
+
+export default function ReadingCompanion({ token, bookId }) {
+  const [state, setState] = useState(null);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState("");
+  const [resetting, setResetting] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const pendingRequest = useRef(null);
+  const controller = useRef(null);
+  const active = useRef(true);
+  const end = useRef(null);
+  const base = `/bookshelf/${bookId}/companion`;
+
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try { const value = await api(base, { token }); if (active.current) setState(value); }
+    catch (caught) { if (active.current) setError(caught.message); }
+    finally { if (active.current) setLoading(false); }
+  }, [base, token]);
+
+  useEffect(() => { active.current = true; load(); return () => { active.current = false; controller.current?.abort(); }; }, [load]);
+  useEffect(() => { if (pending || busy) end.current?.scrollIntoView({ block: "nearest" }); }, [pending, busy]);
+
+  const send = async (starter) => {
+    const message = (starter ?? input).trim();
+    if (!message || busy || olderBusy || loading || resetting || !state) return;
+    // Reuse the UUID after a failed response so a lost HTTP response cannot create duplicate turns.
+    const request = pendingRequest.current?.message === message ? pendingRequest.current : {
+      message, request_id: crypto.randomUUID(), expected_revision: state.revision,
+    };
+    pendingRequest.current = request;
+    setBusy(true); setPending(message); setError("");
+    controller.current = new AbortController();
+    try {
+      const response = await api(`${base}/messages`, { method: "POST", token, body: request, signal: controller.current.signal });
+      if (!active.current) return;
+      setState((current) => ({ ...current, revision: response.revision,
+        exchanges: current.exchanges.some((item) => item.exchange_id === response.exchange.exchange_id) ? current.exchanges : [...current.exchanges, response.exchange] }));
+      setInput(""); pendingRequest.current = null;
+    } catch (caught) {
+      if (active.current) {
+        setInput(message);
+        if (caught.status === 409) { pendingRequest.current = null; await load(); }
+        setError(caught.message);
+      }
+    } finally { if (active.current) { setBusy(false); setPending(""); } }
+  };
+
+  const reset = async () => {
+    if (busy || !state) return;
+    setBusy(true); setError("");
+    try {
+      const response = await api(`${base}/reset`, { method: "POST", token, body: { expected_revision: state.revision } });
+      if (!active.current) return;
+      pendingRequest.current = null; setInput(""); setResetting(false);
+      setState((current) => ({ ...current, revision: response.revision, exchanges: [], has_more: false }));
+    } catch (caught) { if (active.current) { if (caught.status === 409) await load(); setError(caught.message); } }
+    finally { if (active.current) setBusy(false); }
+  };
+
+  const older = async () => {
+    setOlderBusy(true); setError("");
+    try {
+      const response = await api(`${base}?before_id=${state.exchanges[0].exchange_id}`, { token });
+      if (!active.current) return;
+      if (response.revision !== state.revision) { await load(); return; }
+      setState((current) => ({ ...current, exchanges: [...response.exchanges, ...current.exchanges], has_more: response.has_more }));
+    } catch (caught) { if (active.current) setError(caught.message); }
+    finally { if (active.current) setOlderBusy(false); }
+  };
+
+  if (loading && !state) return <section className="content-section"><Spinner label="Opening your reading conversation…" /><Alert>{error}</Alert></section>;
+  if (!state) return <section className="content-section"><Alert>{error}</Alert><Button onClick={load}>Try again</Button><a className="back-link" href="#/community">Back to bookshelf</a></section>;
+  const status = { READ: "Read", CURRENTLY_READING: "Currently Reading", WANT_TO_READ: "Want to Read" }[state.book.reading_status];
+  return <section className="content-section companion-page">
+    <a className="back-link" href="#/community">← Back to bookshelf</a>
+    <PageHeader eyebrow="AI reading companion" title={state.book.title} description="A private space to explore ideas and reflect on your reading." action={<Button variant="ghost" disabled={busy || olderBusy || !state.exchanges.length} onClick={() => setResetting(true)}>Reset conversation</Button>} />
+    <div className="companion-book"><BookCover title={state.book.title} coverUrl={state.book.cover_url} compact /><div><strong>{state.book.authors?.join(", ") || state.book.author || "Author not listed"}</strong><p>{status}{state.book.progress_pages != null ? ` · Page ${state.book.progress_pages}` : state.book.progress_percent != null ? ` · ${state.book.progress_percent}%` : ""}</p><small>{state.book.reading_status === "READ" ? "Whole-book discussion is available, with uncertainty acknowledged." : "Spoiler precautions are on. Tell the companion what you have already encountered."}</small></div></div>
+    <p className="companion-notice">{state.source_notice}</p>
+    <div className="companion-starters" aria-label="Conversation starters">{state.starters.map((starter) => <button key={starter} disabled={busy || olderBusy || loading || resetting} onClick={() => send(starter)}>{starter}</button>)}</div>
+    <div className="companion-thread" aria-label="Reading conversation" aria-live="polite" aria-busy={busy}>
+      {state.has_more && <Button variant="ghost" disabled={busy || olderBusy} onClick={older}>{olderBusy ? "Loading…" : "Load earlier messages"}</Button>}
+      {!state.exchanges.length && !busy && <div className="companion-empty"><h2>What stayed with you?</h2><p>Ask a question, share a reaction, or choose an idea above. You can start without notes.</p></div>}
+      {state.exchanges.map((item) => <div className="companion-exchange" key={item.exchange_id}><article className="companion-message companion-message--user"><span>You</span><p dir="auto">{item.user_message}</p></article><article className="companion-message companion-message--assistant"><span>Reading companion{item.familiarity !== "familiar" ? " · limited familiarity" : ""}</span><p dir="auto">{item.assistant_message}</p></article></div>)}
+      {pending && <article className="companion-message companion-message--user"><span>You · sending</span><p dir="auto">{pending}</p></article>}
+      {busy && !resetting && <Spinner label="Thinking about your reading…" />}<div ref={end} />
+    </div>
+    <Alert>{error}</Alert>
+    {error && <Button variant="ghost" disabled={busy} onClick={load}>Reload conversation</Button>}
+    <form className="companion-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><label htmlFor="companion-message">Talk about this book</label><textarea id="companion-message" dir="auto" rows="3" maxLength="2000" value={input} onChange={(event) => setInput(event.target.value)} disabled={busy || olderBusy || loading || resetting} placeholder="An idea or character made me think…" /><div><small>{input.length}/2000 · Saved privately after a successful reply</small><Button disabled={busy || olderBusy || loading || resetting || !input.trim()}>{busy ? "Please wait…" : "Send message"}</Button></div></form>
+    {resetting && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset this conversation?</h2><p>This deletes the saved messages for this book. Your bookshelf and reading progress stay as they are.</p><Alert>{error}</Alert><div className="modal__actions"><Button variant="ghost" disabled={busy} onClick={() => setResetting(false)}>Keep conversation</Button><Button disabled={busy} onClick={reset}>{busy ? "Resetting…" : "Delete messages"}</Button></div></section></div>}
+  </section>;
+}

@@ -110,15 +110,15 @@ A reader can follow another reader, see permitted reading activity and publish a
 - Books can be added independently from catalogue, detail and AI-discovery results without borrowing a physical copy. A single `(user_id, book_id)` record prevents duplicates and supports status moves.
 - Reading progress supports either current page or percentage, plus optional start and completion dates. Basic totals cover shelf size, active books, completed books, recorded pages and completions this year.
 - Confirming a borrowed-book return creates or updates the borrower's Read record so completed borrowing contributes to reusable reading history.
-- This phase is private and personal. Public profiles/shelves, follows, activity, ratings and reviews remain later community phases; notes, companion conversations, voice and memory extraction remain separate memorization work.
+- This phase is private and personal. Public profiles/shelves, follows, activity, ratings and reviews remain later community phases; notes, voice and memory extraction remain separate memorization work. Phase 2 adds companion conversations below.
 
 ## 6. Memorization and AI reading companion
 
 ### P0
 - Create, edit, delete and organize private notes associated with books, optionally by chapter/topic.
 - Generate mind maps and flowcharts from selected notes using AI; render structured diagrams and allow regeneration.
-- Provide a book-specific AI reading companion grounded in the reader's notes and supplied excerpts.
-- Generate active-recall questions, accept typed answers and provide grounded feedback on missed concepts.
+- Provide a private book-specific AI reading companion using catalogue metadata, bookshelf status/progress and bounded conversation history, without requiring notes.
+- Encourage natural active recall through optional reading reflections. Phase 2 has no quizzes, grading or answer evaluation.
 
 ### P1
 Flashcards, simple spaced repetition, revision reminders and voice-based recall using Sarvam.
@@ -127,7 +127,15 @@ Flashcards, simple spaced repetition, revision reminders and voice-based recall 
 Manual drag-and-drop diagram editing.
 
 ### Acceptance criteria
-A reader can save notes, generate a useful diagram, answer recall questions and receive feedback grounded in the notes. Notes persist across sessions. Missing context is acknowledged rather than fabricated. Diagrams and questions handle invalid AI responses gracefully.
+A reader can resume a private conversation for each bookshelf book, discuss ideas and interpretations, and reflect naturally without notes or grading. Unfinished-book conversations take spoiler precautions and acknowledge unreliable chapter boundaries. Notes and diagrams remain separate future work, with private persistence and validated outputs required when implemented.
+
+### Phase 2 AI reading companion (2026-12-27)
+- A dedicated conversation opens from each personal shelf book. Conversations persist by authenticated user and canonical book, including across completed returns and shelf removal/re-addition; access requires current bookshelf membership.
+- Sarvam `sarvam-105b` supports discussion of fiction/nonfiction, characters, themes, general recaps, personal interpretations and optional reflections in the reader's language. Metadata-based starters adapt to inferred book type; uncertain metadata receives general prompts.
+- Context includes book metadata, current status/progress and the latest six exchanges. Earlier saved messages remain available through history pagination. No external content retrieval or full-book/chapter source is available; confident general model knowledge can assist but is fallible.
+- For Want to Read/Currently Reading, do not infer plot location from pages/percentage or introduce unsupplied later events. Precise chapter recaps and guaranteed spoiler-free answers are unavailable. Sparse or unfamiliar books invite honest uncertainty and discussion of reader-described material.
+- Readers can reset their saved conversation after confirmation. Provider failures retain existing messages and permit retry; concurrent sends/reset/progress changes cannot silently overwrite each other.
+- Automatic memory extraction, notes, diagrams, voice and social features are outside this milestone.
 
 ## 7. Shared product experience
 - One account and coherent navigation across discovery, borrowing, community and reading workspace.

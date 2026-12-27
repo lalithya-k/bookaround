@@ -69,7 +69,33 @@ cd ..\frontend
 npm run test:bookshelf-ui
 ```
 
-The browser smoke expects a Chromium debugging endpoint at `127.0.0.1:9222` and the production preview at `127.0.0.1:4173`. Phase 1 is personal-only: public shelves, follows, feeds, ratings/reviews, notes and AI reading-companion features are not implemented here.
+The browser smoke expects a Chromium debugging endpoint at `127.0.0.1:9222` and the production preview at `127.0.0.1:4173`. Phase 1 is personal-only: public shelves, follows, feeds, ratings/reviews and notes are not implemented here. Phase 2 adds the companion below.
+
+## Phase 2 reading companion
+
+Open **Community → Currently Reading (or another shelf) → Reading companion**. Each book has a private conversation that resumes after navigation or refresh. Suggested prompts adapt to inferred fiction/nonfiction metadata. Readers can discuss characters, themes, arguments, general recaps, applications and personal interpretations, including in Hindi or Telugu, without providing notes. Reflections encourage recall conversationally; there are no quizzes or grades.
+
+The companion reuses the existing `SarvamChatService`, `SARVAM_API_KEY` and `sarvam-105b`. It sends bounded catalogue metadata, current status/progress, the latest six saved exchanges and the new message. No name, email, coordinates or other books' chats are included. It has no external retrieval, full text or chapter mapping; confident general model knowledge can still be wrong. For unfinished books, replies avoid unsupplied plot events and decline precise chapter recaps rather than mapping page/percentage to a story event. Spoiler precautions are best effort, not a guarantee.
+
+Apply additive migration `011_reading_companion.sql` through the normal runner. Authenticated endpoints are:
+
+- `GET /bookshelf/{book_id}/companion`: book context, starters and latest 30 exchanges; pass `before_id` to load earlier saved exchanges.
+- `POST /bookshelf/{book_id}/companion/messages`: `{ "message": "An idea stayed with me…", "request_id": "<UUID>", "expected_revision": 0 }`. Successful replies atomically save both sides. Reuse the UUID when retrying the same request; duplicate delivery returns the saved exchange.
+- `POST /bookshelf/{book_id}/companion/reset`: `{ "expected_revision": 1 }`. Deletes this book's messages after the UI confirmation. Shelf/progress stay intact.
+
+Each operation verifies JWT identity and current shelf membership. Removing a shelf book retains its private conversation for re-addition, but the conversation is inaccessible until the book is restored to that user's shelf. Reset explicitly deletes messages. Concurrent changes return 409 and require reload; provider failures do not append partial turns. Metadata/status changes while a reply is generating also invalidate that reply. The UI renders replies as plain text.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q tests/test_companion.py -W error
+# Uses real Sarvam calls and a disposable PostgreSQL database; copies only selected local metadata:
+.\.venv\Scripts\python.exe -m app.services.evaluate_companion
+
+cd ..\frontend
+npm run test:companion-ui
+```
+
+Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and `BOOKAROUND_APP_URL` (default `http://127.0.0.1:4173`). Their HTTP boundary is deterministic; the separate live evaluator exercises authenticated APIs, actual provider replies and persisted history across popular fiction, nonfiction, lesser-known titles and a clearly synthetic unknown-book case. Reports remain in ignored `logs/companion-evaluation.json`. No memory extraction, voice, social features, notes or new retrieval pipeline are included.
 
 ## Phase A embeddings
 

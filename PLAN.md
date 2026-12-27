@@ -142,8 +142,12 @@ Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the
 
 ### D3.2 — AI diagrams and reading companion
 - [ ] Generate mind maps and flowcharts from selected notes using Sarvam; validate structured nodes/edges or restricted Mermaid syntax. Render safely (no arbitrary HTML/script/links), support regeneration and handle invalid output.
-- [ ] Build book-specific companion grounded in user notes and supplied excerpts; acknowledge insufficient context and do not claim full-book access.
-- [ ] Generate active-recall questions; accept typed answers; evaluate against supplied notes and explain missed concepts. Treat model feedback as guidance, not infallible grading.
+- [x] Phase 2: persist private conversations by user/book with bookshelf ownership, reset, idempotent message retries, bounded history and concurrency checks.
+- [x] Reuse Sarvam 105B for multilingual fiction/nonfiction discussion, metadata/status/progress context, adaptive starters and natural reflections without requiring notes.
+- [x] Apply conservative unfinished-book spoiler precautions; explicitly acknowledge uncertain book/chapter knowledge and missing full text.
+- [x] Connect the companion to shelf cards and build responsive conversation, loading, provider error/retry, resume and reset states.
+- [x] Verify persistence/privacy/concurrency, browser journeys and live popular/lesser-known book conversations. Record actual results in PROGRESS.md.
+- [ ] Add notes-grounded diagrams and supplied-excerpt context in a separately approved milestone. Phase 2 explicitly excludes quizzes, grading and answer evaluation.
 - [ ] Test useful and empty notes, invalid diagram output, correct/partial/incorrect answers and provider failures. Keep notes private and send only selected context to the AI provider.
 
 ### D3.3 — Community
@@ -154,7 +158,7 @@ Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the
 - [ ] Add ratings/reviews on book details, with edit/delete for owner and rating validation. Respect visibility preferences; never publish private notes.
 - [ ] Connect followed-reader popularity to discovery if meaningful data exists.
 
-Phase 1 deliberately stops before public/social behavior: reviews, ratings, feeds, follows, AI reading-companion conversations, voice and memory extraction remain unimplemented.
+Community Phase 1 stops before public/social behavior: reviews, ratings, feeds and follows remain unimplemented. Reading companion Phase 2 is implemented separately above; voice and memory extraction remain deferred.
 
 ### D3 gate
 Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.
