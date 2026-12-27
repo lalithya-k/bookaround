@@ -38,7 +38,7 @@ const injected=`(()=>{
 async function main(){
   const page=await(await fetch(`${browserUrl}/json/new?about:blank`,{method:'PUT'})).json();const d=new Devtools(page.webSocketDebuggerUrl);
   try{
-    await d.send('Page.enable');await d.send('Runtime.enable');await d.send('Page.addScriptToEvaluateOnNewDocument',{source:injected});await d.send('Page.navigate',{url:`${appUrl}/#/community/books/11`});
+    await d.send('Page.enable');await d.send('Runtime.enable');await d.send('Page.addScriptToEvaluateOnNewDocument',{source:injected});await d.send('Page.navigate',{url:`${appUrl}/#/bookshelf/books/11`});
     await wait(d,"!!document.querySelector('#companion-message')",'companion');
     if(await d.eval("document.querySelector('.voice-auto input').checked"))throw new Error('Autoplay enabled by default');
     await click(d,'Record message');await wait(d,"document.body.textContent.includes('permission was denied')",'permission denial');
@@ -62,10 +62,10 @@ async function main(){
     await d.eval("document.querySelector('.voice-auto input').click()");await wait(d,"[...document.querySelectorAll('audio')].every(e=>e.paused)",'disable auto stops audio');
     await d.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});if(!await d.eval('document.documentElement.scrollWidth<=innerWidth'))throw new Error('Voice mobile overflow');
     await mkdir(new URL('../../logs/',import.meta.url),{recursive:true});await writeFile(new URL('../../logs/reading-voice-mobile.png',import.meta.url),Buffer.from((await d.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
-    await d.eval("location.hash='/memories'");await wait(d,"!!document.querySelector('.memory-card')",'memory voice');await click(d,'Listen');await wait(d,"window.__lastTts.source_kind==='memory'",'saved memory synthesis');await wait(d,"!document.querySelector('audio').paused",'memory playback');
+    await d.eval("location.hash='/bookshelf/memories'");await wait(d,"!!document.querySelector('.memory-card')",'memory voice');await click(d,'Listen');await wait(d,"window.__lastTts.source_kind==='memory'",'saved memory synthesis');await wait(d,"!document.querySelector('audio').paused",'memory playback');
     if(!await d.eval('document.documentElement.scrollWidth<=innerWidth'))throw new Error('Memory voice mobile overflow');
     await writeFile(new URL('../../logs/reading-memory-voice-mobile.png',import.meta.url),Buffer.from((await d.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
-    await d.eval("sessionStorage.setItem('voice-unsupported','1');location.hash='/community/books/11'");await d.send('Page.reload');await wait(d,"document.body.textContent.includes('Voice recording is unavailable')",'unsupported browser fallback');
+    await d.eval("sessionStorage.setItem('voice-unsupported','1');location.hash='/bookshelf/books/11'");await d.send('Page.reload');await wait(d,"document.body.textContent.includes('Voice recording is unavailable')",'unsupported browser fallback');
     if(!await d.eval("!document.querySelector('#companion-message').disabled"))throw new Error('Text unavailable without voice');
     if(d.errors.length)throw new Error(JSON.stringify(d.errors));
     console.log('Reading voice browser smoke: PASS (real MediaRecorder/WAV conversion, permission/cancel cleanup, retry, editable transcript, shared send, default-off/optional autoplay, playback/pause/resume/stop/replay/cache, memory audio, unsupported fallback, 390px)');

@@ -28,10 +28,10 @@ async function main(){
     const a=await tab(fixture.alice,'/profile');pages.push(a);
     await wait(a,"!!document.querySelector('[aria-label=\"Public bio\"]')",'public settings');
     await value(a,'[aria-label="Public bio"]','I enjoy nature writing.');await a.eval("document.querySelector('.social-check input').click()");await click(a,'Save public profile');await wait(a,"document.body.textContent.includes('settings saved')",'profile persistence');
-    await navigate(a,'/community');await wait(a,"document.querySelectorAll('.shelf-card').length===1",'existing Want to Read shelf');
+    await navigate(a,'/bookshelf');await wait(a,"document.querySelectorAll('.shelf-card').length===1",'existing Want to Read shelf');
     await click(a,'Make public');await wait(a,"document.body.textContent.includes('Public shelf entry')",'shelf publication');
     const b=await tab(fixture.bob,'/readers/social_alice_eval');pages.push(b);
-    await wait(b,"document.body.textContent.includes('Shared Reading Journey')",'public reader bookshelf');
+    await wait(b,"document.body.textContent.includes('Shared Reading Journey') && location.hash==='#/community/readers/social_alice_eval'",'legacy public-profile redirect and bookshelf');
     if(await b.eval("document.body.textContent.includes('Secret Private Reading History') || document.body.textContent.includes('@example.com') || document.body.textContent.includes('12.9')"))throw new Error('Private fields leaked in public profile');
     await click(b,'Follow');await wait(b,"document.body.textContent.includes('1 followers')",'follow count');await b.send('Page.reload');await wait(b,"[...document.querySelectorAll('button')].some(e=>e.textContent==='Unfollow')",'follow persisted');
     await navigate(b,'/community');await click(b,'Community feed');await wait(b,"document.body.textContent.includes('Your following feed is quiet')",'no backfill');
@@ -48,12 +48,12 @@ async function main(){
     await wait(a,"document.body.textContent.includes('4.0/5 from 1 public rating')",'private rating excluded from aggregate');
     await b.send('Page.reload');await reviewReady(b);if(await b.eval("document.body.textContent.includes('This opinion stays private')"))throw new Error('Private review exposed to other reader');
     await click(b,'Delete my review');await wait(b,"document.body.textContent.includes('No public ratings yet')",'delete own review');
-    await navigate(a,'/community');await wait(a,"document.body.textContent.includes('Personal bookshelf')",'return to shelf');await click(a,'Currently Reading1');await click(a,'Update');await value(a,'.shelf-editor select','READ');await click(a,'Save reading record');await wait(a,"!document.querySelector('.shelf-editor')",'complete book');
+    await navigate(a,'/bookshelf');await wait(a,"document.body.textContent.includes('My Bookshelf')",'return to shelf');await click(a,'Currently Reading1');await click(a,'Update');await value(a,'.shelf-editor select','READ');await click(a,'Save reading record');await wait(a,"!document.querySelector('.shelf-editor')",'complete book');
     await navigate(b,'/community');await click(b,'Community feed');await wait(b,"document.body.textContent.includes('finished reading')",'completion feed');
     await click(a,'Read2');await click(a,'Make private',"[...document.querySelectorAll('.shelf-card')].find(e=>e.textContent.includes('Shared Reading Journey'))");await wait(a,"document.querySelectorAll('.shelf-visibility small').length===2 && [...document.querySelectorAll('.shelf-visibility small')].every(e=>e.textContent==='Private shelf entry')",'visibility withdrawal');
     await click(b,'Refresh feed');await wait(b,"document.body.textContent.includes('Your following feed is quiet')",'private status removed from feed');
     await click(a,'Make public',"[...document.querySelectorAll('.shelf-card')].find(e=>e.textContent.includes('Shared Reading Journey'))");await click(b,'Refresh feed');await wait(b,"document.body.textContent.includes('Your following feed is quiet')",'no withdrawn history resurfacing');
-    await click(a,'Discover readers');await wait(a,"document.body.textContent.includes('Readers you might connect with') && document.body.textContent.includes('@social_bob_eval')",'overlap recommendation');
+    await navigate(a,'/community/readers');await wait(a,"document.body.textContent.includes('Readers you might connect with') && document.body.textContent.includes('@social_bob_eval')",'overlap recommendation');
     await navigate(b,'/readers/social_alice_eval');await wait(b,"document.body.textContent.includes('Unfollow')",'reader profile');await click(b,'Unfollow');await wait(b,"document.body.textContent.includes('0 followers')",'unfollow count');
     await b.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});if(!await b.eval('document.documentElement.scrollWidth<=innerWidth'))throw new Error('Mobile public profile overflow');
     if(!await b.eval("document.querySelector('.mobile-nav a[href=\"#/community\"]').classList.contains('is-active')"))throw new Error('Public reader profile lost Community navigation context');

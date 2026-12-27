@@ -54,11 +54,14 @@ async function main() {
   try {
     await devtools.send("Page.enable"); await devtools.send("Runtime.enable");
     await devtools.send("Page.addScriptToEvaluateOnNewDocument", { source: injected });
-    await devtools.send("Page.navigate", { url: `${appUrl}/#/community` });
-    await waitFor(devtools, "document.body.textContent.includes('Personal bookshelf')", "bookshelf");
+    await devtools.send("Page.navigate", { url: `${appUrl}/#/bookshelf` });
+    await waitFor(devtools, "document.body.textContent.includes('My Bookshelf')", "bookshelf");
     await click(devtools, "Currently Reading1");
     await waitFor(devtools, "!!document.querySelector('.shelf-card')", "reading shelf");
     await click(devtools, "Reading companion");
+    await waitFor(devtools,"location.hash==='#/bookshelf/books/11'",'canonical companion link');
+    await devtools.eval("location.hash='/community/books/11'");
+    await waitFor(devtools,"location.hash==='#/bookshelf/books/11' && document.querySelector('.mobile-nav [aria-current=page]')?.textContent==='My Bookshelf'",'legacy companion redirect');
     await waitFor(devtools, "document.body.textContent.includes('What stayed with you?')", "empty companion");
     if (!(await devtools.eval("document.body.textContent.includes('Page 60') && document.body.textContent.includes('Spoiler precautions')"))) throw new Error("Reading progress or spoiler precaution missing");
     await click(devtools, "Help me reflect on a character's choices so far.");

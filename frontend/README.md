@@ -2,6 +2,8 @@
 
 React/Vite SPA. The active entrypoint is `src/BookaroundApp.jsx`; the obsolete prototype has been removed. Canonical catalogue, borrowing, discovery, community, companion, memories and voice use the shared `src/api.js` client.
 
+See the [navigation route map](../README.md#navigation-and-reading-workspace) for My Bookshelf, social Community, Borrow & Lend and supported old links. Both navigation surfaces share order and active state; List a book remains a separate action. Browser suites must run sequentially because older scripts share browser storage.
+
 ## Run
 
 From this directory:

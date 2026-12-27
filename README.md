@@ -4,6 +4,28 @@ BookAround is a FastAPI/PostgreSQL and React/Vite reading platform with peer-to-
 
 Phase 6 stabilizes the implemented P2P, discovery, community, private companion, Reading Memories and voice journeys. See [PHASE6_AUDIT.md](PHASE6_AUDIT.md) for prioritized findings, fixes, measured verification, remaining limitations and the manual release rehearsal. Tested demo readiness does not imply unrestricted public-production readiness. Later phase sections below supersede earlier historical scope descriptions.
 
+## Navigation and reading workspace
+
+Desktop and mobile use **Home, Discover, My Bookshelf, Community, Borrow & Lend, Profile**, plus **List a book**. Existing accounts, shelves, copies, conversations, memories and transaction records are reused; this refactor adds no migration or backend contract change.
+
+| Destination | Hash route | Contents |
+| --- | --- | --- |
+| Home | `#/home` | Catalogue and book details (`#/books/{book_id}`) |
+| Discover | `#/discover` | Existing conversational discovery and catalogue entry points |
+| My Bookshelf | `#/bookshelf` | Want to Read, Currently Reading, Read, progress and reading statistics |
+| AI Reading Companion | `#/bookshelf/books/{book_id}` | Private book conversation, existing voice recording and response playback; open from a shelf card |
+| Reading Memories | `#/bookshelf/memories?book_id={book_id}` | Private memories and playback; optional book filter, linked from the shelf and companion |
+| Community | `#/community` | Following/Everyone activity feed |
+| Discover readers | `#/community/readers` | Existing recommendations and username directory |
+| Public reader profile | `#/community/readers/{username}` | Public shelves, public statistics, follows and connections |
+| Borrow & Lend | `#/borrow-lend` | Borrowing, Lending, My copies, History, Payments and Earnings; handover/return coordination |
+| Profile | `#/profile` | Private account/location settings and existing public-profile sharing controls |
+| List a book | `#/lend` | Existing physical-copy listing action |
+
+Old `#/library`, `#/community/books/{book_id}`, `#/memories` (including its book filter), and `#/readers/{username}` links replace their history entry with the canonical route. `#/community` now intentionally opens the social feed; personal reading lives in My Bookshelf. Refresh and browser back/forward preserve the current destination. Shelf visibility remains opt-in; private progress, reflections, conversations and memories remain private. Public reviews stay on canonical book details and link from the social feed.
+
+For a manual rehearsal, add a catalogue/discovery book to My Bookshelf, update its reading status/progress, open its companion and voice controls, then follow its filtered memories link and return to the shelf. In Community, browse/follow another reader and open public books/reviews. In Borrow & Lend, inspect all six tabs and complete the existing two-reader handover/return journey. Repeat navigation on a narrow screen and open old bookmarked links. See the verification commands below; run browser suites sequentially because older scripts share default browser storage.
+
 ## Local setup
 
 Configure `backend/.env` from `backend/.env.example`, create the PostgreSQL database named by that configuration, then run:
@@ -63,7 +85,7 @@ For the full production-browser regression, start `npm run preview -- --host 127
 
 ## Community foundation: personal bookshelf
 
-The authenticated `#/community` route is the reader's private bookshelf. Books use the existing canonical catalogue identity and can be placed in Want to Read, Currently Reading or Read independently of physical borrowing. A reading record supports either page or percentage progress, optional start/completion dates and reusable timestamps for later companion/social work. Confirming a physical-book return automatically preserves that book in the borrower's Read history.
+The authenticated `#/bookshelf` route is the reader's private bookshelf. Books use the existing canonical catalogue identity and can be placed in Want to Read, Currently Reading or Read independently of physical borrowing. A reading record supports either page or percentage progress, optional start/completion dates and reusable timestamps for later companion/social work. Confirming a physical-book return automatically preserves that book in the borrower's Read history.
 
 Authenticated API surface:
 
@@ -85,7 +107,7 @@ The browser smoke expects a Chromium debugging endpoint at `127.0.0.1:9222` and 
 
 ## Phase 2 reading companion
 
-Open **Community → Currently Reading (or another shelf) → Reading companion**. Each book has a private conversation that resumes after navigation or refresh. Suggested prompts adapt to inferred fiction/nonfiction metadata. Readers can discuss characters, themes, arguments, general recaps, applications and personal interpretations, including in Hindi or Telugu, without providing notes. Reflections encourage recall conversationally; there are no quizzes or grades.
+Open **My Bookshelf → Currently Reading (or another shelf) → Reading companion**. Each book has a private conversation that resumes after navigation or refresh. Suggested prompts adapt to inferred fiction/nonfiction metadata. Readers can discuss characters, themes, arguments, general recaps, applications and personal interpretations, including in Hindi or Telugu, without providing notes. Reflections encourage recall conversationally; there are no quizzes or grades.
 
 The companion reuses the existing `SarvamChatService`, `SARVAM_API_KEY` and `sarvam-105b`. It sends bounded catalogue metadata, current status/progress, the latest six saved exchanges and the new message. No name, email, coordinates or other books' chats are included. It has no external retrieval, full text or chapter mapping; confident general model knowledge can still be wrong. For unfinished books, replies avoid unsupplied plot events and decline precise chapter recaps rather than mapping page/percentage to a story event. Spoiler precautions are best effort, not a guarantee.
 
@@ -111,7 +133,7 @@ Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and
 
 ## Phase 3 reading memories
 
-Open **Community → Reading Memories**, or the book-specific link in the companion. Meaningful exchanges are processed after the companion response, and you can find memories from an existing conversation by choosing a book and clicking **Find memories from conversation**. Use **Refresh memories** if a background extraction is still running.
+Open **My Bookshelf → Reading Memories**, or the book-specific link in the companion. Meaningful exchanges are processed after the companion response, and you can find memories from an existing conversation by choosing a book and clicking **Find memories from conversation**. Use **Refresh memories** if a background extraction is still running.
 
 The existing Sarvam 105B client selects up to four exact reader excerpts from a batch of up to eight new exchanges. Structured output supplies the source exchange ID, category and excerpt; the server verifies that the excerpt actually occurs in the reader's message. Short messages up to 800 characters must be preserved whole when selected so negation and attribution are retained. Assistant replies provide limited unverified context, never source evidence. Saved memories represent the reader's own recollections and interpretations, not verified book facts.
 
@@ -192,7 +214,7 @@ For a manual check, run backend/frontend, sign in, open a shelf book, record an 
 
 ## Phase 5 community social features
 
-Community retains **My bookshelf** and adds **Community feed**, **Discover readers** and **My reader profile**. “Public” means visible to other signed-in readers, not an unauthenticated internet profile. The private account page remains separate from the public reader profile.
+Community opens **Community feed**, with **Discover readers** and **My reader profile** links. Personal reading tools now live in **My Bookshelf**. “Public” means visible to other signed-in readers, not an unauthenticated internet profile. The private account page remains separate from the public reader profile.
 
 In **Profile**, edit your optional public bio and opt into sharing future public reading activities. Each existing shelf card has **Make public / Make private**; public profiles show only book identity/status and statistics over public entries, not private totals, progress or dates. Existing and new shelf entries are private by default. Activity sharing starts off. Making a shelf entry public does not retroactively publish its history. Only subsequent public status transitions/additions are eligible for the feed, including an opted-in public book's confirmed loan return. Repeated PUTs and progress/date-only changes create no activity.
 

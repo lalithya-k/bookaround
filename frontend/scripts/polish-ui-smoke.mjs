@@ -86,7 +86,7 @@ async function main() {
     await d.send('Input.dispatchKeyEvent', { type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13 });
     await wait(d, "document.querySelector('.surface-form select').textContent.includes('Fast Result')", 'lending Enter search');
     if (await d.eval('window.__postCopies!==0')) throw new Error('Catalogue Enter submitted a listing');
-    await d.eval("location.hash='/library'"); await wait(d, "document.body.textContent.includes('Pay securely')", 'paid loan');
+    await d.eval("location.hash='/borrow-lend'"); await wait(d, "document.body.textContent.includes('Pay securely')", 'paid loan');
     await click(d,'Pay securely'); await wait(d,"document.body.textContent.includes('Unable to load Razorpay')",'Checkout script failure');
     if (await d.eval("!!document.querySelector('script[data-bookaround-razorpay]')")) throw new Error('Failed Checkout script cannot retry');
     await d.eval(`window.Razorpay=class { constructor(options){this.options=options;} on(){} open(){this.options.handler({razorpay_order_id:'order_fixture',razorpay_payment_id:'pay_fixture',razorpay_signature:'test'});this.options.modal.ondismiss();} close(){} }`);

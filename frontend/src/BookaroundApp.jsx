@@ -43,7 +43,15 @@ function loadRazorpayCheckout() {
 }
 
 function pathFromHash() {
-  return window.location.hash.replace(/^#/, "") || "/home";
+  const raw = window.location.hash.replace(/^#/, "") || "/home";
+  const [pathname, query] = raw.split("?");
+  const clean = pathname.replace(/\/+$/, "") || "/home";
+  let path = clean;
+  if (clean === "/library") path = "/borrow-lend";
+  else if (clean === "/memories") path = "/bookshelf/memories";
+  else if (clean.startsWith("/community/books/")) path = clean.replace("/community/books/", "/bookshelf/books/");
+  else if (clean.startsWith("/readers/")) path = `/community${clean}`;
+  return path + (query ? `?${query}` : "");
 }
 
 function go(path) {
@@ -53,7 +61,12 @@ function go(path) {
 function useRoute() {
   const [path, setPath] = useState(pathFromHash);
   useEffect(() => {
-    const update = () => setPath(pathFromHash());
+    const update = () => {
+      const next = pathFromHash();
+      if (window.location.hash !== `#${next}`) window.history.replaceState(null, "", `#${next}`);
+      setPath(next);
+    };
+    update();
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
@@ -219,31 +232,33 @@ function AuthPage({ onAuthenticated }) {
 
 const navItems = [
   ["/home", "home", "Home"], ["/discover", "search", "Discover"],
-  ["/community", "users", "Community"], ["/library", "book", "My Library"],
+  ["/bookshelf", "book", "My Bookshelf"], ["/community", "users", "Community"],
+  ["/borrow-lend", "book", "Borrow & Lend"],
   ["/profile", "user", "Profile"],
 ];
 
 function AppShell({ path: currentPath, user, onLogout, children }) {
-  const path=currentPath.startsWith('/readers/') || currentPath.startsWith('/memories') ? '/community' : currentPath;
+  const path = currentPath.split("?")[0];
+  const isActive = href => path === href || path.startsWith(`${href}/`);
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); document.getElementById("main-content")?.focus({ preventScroll: true }); }, [currentPath]);
   return (
     <div className="app-shell"><a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
       <aside className="sidebar">
         <a className="brand" href="#/home"><span className="brand__mark">b</span>bookaround</a>
-        <nav>{navItems.map(([href, icon, label]) => (
-          <a key={href} href={`#${href}`} className={path.startsWith(href) ? "is-active" : ""}><Icon name={icon} />{label}</a>
+        <nav aria-label="Main navigation">{navItems.map(([href, icon, label]) => (
+          <a key={href} href={`#${href}`} aria-current={isActive(href) ? "page" : undefined} className={isActive(href) ? "is-active" : ""}><Icon name={icon} />{label}</a>
         ))}</nav>
-        <a className="sidebar__lend" href="#/lend"><Icon name="plus" /> List a book</a>
+        <a className={`sidebar__lend${path === "/lend" ? " is-active" : ""}`} aria-current={path === "/lend" ? "page" : undefined} href="#/lend"><Icon name="plus" /> List a book</a>
         <div className="sidebar__profile">
           <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
           <span><strong>{user.name}</strong><small>@{user.username}</small></span>
           <button onClick={onLogout} title="Sign out">↗</button>
         </div>
       </aside>
-      <div className="mobile-bar"><a className="brand" href="#/home"><span className="brand__mark">b</span>bookaround</a><a className="mobile-lend" href="#/lend"><Icon name="plus" /> List</a></div>
+      <div className="mobile-bar"><a className="brand" href="#/home"><span className="brand__mark">b</span>bookaround</a><a className={`mobile-lend${path === "/lend" ? " is-active" : ""}`} aria-current={path === "/lend" ? "page" : undefined} href="#/lend"><Icon name="plus" /> List a book</a></div>
       <main className="app-content" id="main-content" tabIndex="-1">{children}</main>
-      <nav className="mobile-nav">{navItems.map(([href, icon, label]) => (
-        <a key={href} href={`#${href}`} className={path.startsWith(href) ? "is-active" : ""}><Icon name={icon} size={19} /><span>{label}</span></a>
+      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(([href, icon, label]) => (
+        <a key={href} href={`#${href}`} aria-current={isActive(href) ? "page" : undefined} className={isActive(href) ? "is-active" : ""}><Icon name={icon} size={19} /><span>{label}</span></a>
       ))}</nav>
     </div>
   );
@@ -484,7 +499,7 @@ function BookDetailsPage({ token, bookId }) {
     try {
       const loan = await api("/borrows", { method: "POST", token, body: { copy_id: request.copyId, start_date: request.start, end_date: request.end } });
       setRequest((current) => ({ ...current, copyId: null }));
-      setMessage({ type: "success", text: `Request #${loan.loan_id} sent. Track it in My Library.` });
+      setMessage({ type: "success", text: `Request #${loan.loan_id} sent. Track it in Borrow & Lend.` });
     } catch (caught) { setMessage({ type: "error", text: caught.message }); }
     finally { setBusy(false); }
   };
@@ -642,7 +657,7 @@ function OwnedCopies({ token }) {
   </>;
 }
 
-function LibraryPage({ token }) {
+function BorrowLendPage({ token }) {
   const [tab, setTab] = useState("borrowing");
   const [data, setData] = useState({ incoming: [], outgoing: [], active: { borrowing: [], lending: [] }, history: { borrowing: [], lending: [] }, payments: [], earnings: [] });
   const [loading, setLoading] = useState(true);
@@ -705,10 +720,10 @@ function LibraryPage({ token }) {
   const lending = [...data.incoming, ...data.active.lending];
   const history = [...data.history.borrowing.map((loan) => ({ ...loan, viewRole: "borrowing" })), ...data.history.lending.map((loan) => ({ ...loan, viewRole: "lending" }))].sort((a, b) => new Date(b.requested_at) - new Date(a.requested_at));
   const current = tab === "borrowing" ? borrowing : tab === "lending" ? lending : tab === "history" ? history : tab === "payments" ? data.payments : data.earnings;
-  return <section className="content-section"><PageHeader eyebrow="Your reading loop" title="My Library" description="Manage borrowing, lending and completed transactions in one place." action={<Button onClick={() => go("/lend")}><Icon name="plus" size={17} /> List a book</Button>} />
+  return <section className="content-section"><PageHeader eyebrow="Your reading loop" title="Borrow & Lend" description="Manage borrowing, lending and completed transactions in one place." action={<Button onClick={() => go("/lend")}><Icon name="plus" size={17} /> List a book</Button>} />
     <div className="library-tabs">{[["borrowing", "Borrowing", borrowing.length], ["lending", "Lending", lending.length], ["copies", "My copies", null], ["history", "History", history.length], ["payments", "Payments", data.payments.length], ["earnings", "Earnings", data.earnings.length]].map(([id, label, count]) => <button key={id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}{count !== null && <span>{count}</span>}</button>)}</div>
     <Alert type={message.type}>{message.text}</Alert>
-    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating your library…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} onCoordinate={(selectedLoan, role) => setCoordinating({ loan: selectedLoan, role })} busy={busy} />)}</div>}
+    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating borrowing and lending…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} onCoordinate={(selectedLoan, role) => setCoordinating({ loan: selectedLoan, role })} busy={busy} />)}</div>}
     {coordinating && <CoordinationDialog loan={coordinating.loan} role={coordinating.role} token={token} onClose={() => setCoordinating(null)} onUpdated={load} />}
   </section>;
 }
@@ -771,8 +786,8 @@ function BookshelfPage({ token }) {
   const current = books.filter((book) => book.reading_status === tab);
   const edit = (book) => setEditing({ ...book, progress_mode: book.progress_pages != null ? "pages" : "percent", progress_value: book.progress_pages ?? book.progress_percent ?? "" });
   return <section className="content-section bookshelf-page">
-    <PageHeader eyebrow="Your reading life" title="Personal bookshelf" description="Plan what to read, track progress, and keep a lasting reading history." action={<Button variant="ghost" onClick={() => go("/home")}>Add from catalogue</Button>} />
-    <div className="bookshelf-memory-link"><a className="button button--ghost" href="#/memories">Reading Memories</a><small>Keep meaningful thoughts from your reading conversations.</small></div>
+    <PageHeader eyebrow="Your reading life" title="My Bookshelf" description="Plan what to read, track progress, and keep a lasting reading history." action={<Button variant="ghost" onClick={() => go("/home")}>Add from catalogue</Button>} />
+    <div className="bookshelf-memory-link"><a className="button button--ghost" href="#/bookshelf/memories">Reading Memories</a><small>Open the AI Reading Companion from any book below, or revisit your private memories.</small></div>
     <p className="form-note">Each shelf entry is private unless you make it public. Public entries show only the book and reading status, never progress, dates, conversations or memories. Feed activity sharing is separately controlled in your profile.</p>
     {stats && <div className="reading-stats"><div><strong>{stats.total_books}</strong><span>Total books</span></div><div><strong>{stats.currently_reading}</strong><span>In progress</span></div><div><strong>{stats.read}</strong><span>Books read</span></div><div><strong>{stats.pages_read.toLocaleString()}</strong><span>Pages read</span></div><div><strong>{stats.completed_this_year}</strong><span>Finished this year</span></div></div>}
     <div className="library-tabs" role="tablist">{Object.entries(SHELF_LABELS).map(([value, label]) => <button role="tab" aria-selected={tab === value} className={tab === value ? "is-active" : ""} key={value} onClick={() => setTab(value)}>{label}<span>{books.filter((book) => book.reading_status === value).length}</span></button>)}</div>
@@ -780,7 +795,7 @@ function BookshelfPage({ token }) {
     {loading ? <Spinner label="Opening your bookshelf…" /> : current.length === 0 ? <EmptyState icon="book" title={`No books in ${SHELF_LABELS[tab]}`} text="Add any catalogue or discovery book—borrowing is optional." action={<Button onClick={() => go("/home")}>Browse catalogue</Button>} /> : <div className="shelf-list">{current.map((book) => <article className="shelf-card" key={book.book_id}>
       <BookCover title={book.title} coverUrl={book.cover_url} compact />
       <div><span className="eyebrow">{SHELF_LABELS[book.reading_status]}</span><h3>{book.title}</h3><p>{book.authors?.join(", ") || book.author || "Author not listed"}</p>{book.progress_pages != null && <p>{book.progress_pages}{book.page_length ? ` of ${book.page_length}` : ""} pages</p>}{book.progress_percent != null && <p>{book.progress_percent}% complete</p>}<small>{book.started_on ? `Started ${formatDate(book.started_on)}` : "Start date not set"}{book.completed_on ? ` · Finished ${formatDate(book.completed_on)}` : ""}</small></div>
-      <div className="shelf-card__actions"><ShelfVisibility token={token} book={book} onChanged={load} /><Button variant="ghost" onClick={() => go(`/community/books/${book.book_id}`)}>Reading companion</Button><Button variant="ghost" disabled={busy} onClick={() => edit(book)}>Update</Button><Button variant="danger" disabled={busy} onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div>
+      <div className="shelf-card__actions"><ShelfVisibility token={token} book={book} onChanged={load} /><Button variant="ghost" onClick={() => go(`/bookshelf/books/${book.book_id}`)}>Reading companion</Button><Button variant="ghost" disabled={busy} onClick={() => edit(book)}>Update</Button><Button variant="danger" disabled={busy} onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div>
     </article>)}</div>}
     {editing && <ModalBackdrop busy={busy} onClose={() => setEditing(null)}><form className="modal shelf-editor" role="dialog" aria-modal="true" aria-label="Reading record" onSubmit={save}><span className="eyebrow">Reading record</span><h2>{editing.title}</h2><label>Status<select value={editing.reading_status} onChange={(event) => setEditing((item) => ({ ...item, reading_status: event.target.value, completed_on: event.target.value === "READ" ? item.completed_on : "" }))}>{Object.entries(SHELF_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{editing.reading_status !== "WANT_TO_READ" && <><div className="field-row"><label>Track by<select value={editing.progress_mode} onChange={(event) => setEditing((item) => ({ ...item, progress_mode: event.target.value, progress_value: "" }))}><option value="percent">Percentage</option><option value="pages">Pages</option></select></label><label>{editing.progress_mode === "pages" ? "Current page" : "Percent complete"}<input type="number" min="0" max={editing.progress_mode === "pages" ? editing.page_length || undefined : 100} step={editing.progress_mode === "pages" ? 1 : 0.1} value={editing.progress_value} onChange={(event) => setEditing((item) => ({ ...item, progress_value: event.target.value }))} /></label></div><label>Start date <span>(optional)</span><input type="date" value={editing.started_on || ""} onChange={(event) => setEditing((item) => ({ ...item, started_on: event.target.value }))} /></label></>}{editing.reading_status === "READ" && <label>Completion date <span>(optional)</span><input type="date" min={editing.started_on || undefined} value={editing.completed_on || ""} onChange={(event) => setEditing((item) => ({ ...item, completed_on: event.target.value }))} /></label>}<Alert type={message.type}>{message.text}</Alert><div className="modal__actions"><Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy}>{busy ? "Saving…" : "Save reading record"}</Button></div></form></ModalBackdrop>}
   </section>;
@@ -952,12 +967,13 @@ export default function BookaroundApp() {
   const content = useMemo(() => {
     if (path.startsWith("/books/")) return <BookDetailsPage key={`${session.user?.user_id}-${path.split('/')[2]}`} token={session.token} bookId={path.split("/")[2]} />;
     if (path === "/lend") return <LendPage token={session.token} />;
-    if (path === "/library") return <LibraryPage token={session.token} />;
+    if (path.split("?")[0] === "/borrow-lend") return <BorrowLendPage token={session.token} />;
     if (path === "/discover") return <DiscoverPage key={session.user?.user_id} token={session.token} userId={session.user?.user_id} />;
-    if (path.startsWith("/community/books/")) return <ReadingCompanion key={`${session.user?.user_id}-${path.split("/")[3]}`} token={session.token} bookId={path.split("/")[3]} />;
-    if (path.startsWith("/memories")) return <ReadingMemories key={`${session.user?.user_id}-${path}`} token={session.token} initialBookId={new URLSearchParams(path.split('?')[1]).get('book_id') || ''} />;
-    if (path.startsWith('/readers/')) return <PublicReader key={`${session.user?.user_id}-${path}`} token={session.token} username={path.split('/')[2]} />;
-    if (path === "/community") return <CommunityHub key={session.user?.user_id} token={session.token} user={session.user}><BookshelfPage token={session.token} /></CommunityHub>;
+    if (path.startsWith("/bookshelf/books/")) return <ReadingCompanion key={`${session.user?.user_id}-${path.split("/")[3]}`} token={session.token} bookId={path.split("/")[3]} />;
+    if (path.split("?")[0] === "/bookshelf/memories") return <ReadingMemories key={`${session.user?.user_id}-${path}`} token={session.token} initialBookId={new URLSearchParams(path.split('?')[1]).get('book_id') || ''} />;
+    if (path.startsWith('/community/readers/')) return <PublicReader key={`${session.user?.user_id}-${path}`} token={session.token} username={path.split('?')[0].split('/')[3]} />;
+    if (path.split("?")[0] === "/bookshelf") return <BookshelfPage token={session.token} />;
+    if (["/community", "/community/readers"].includes(path.split("?")[0])) return <CommunityHub token={session.token} user={session.user} path={path.split("?")[0]} />;
     if (path === "/profile") return <ProfilePage user={session.user} token={session.token} onUserUpdated={(user) => setSession((current) => ({ ...current, user }))} onLogout={logout} />;
     return <HomePage token={session.token} />;
   }, [path, session.token, session.user]);

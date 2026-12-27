@@ -163,6 +163,14 @@ A reader can resume a private conversation for each bookshelf book, discuss idea
 - No real-time streaming, continuous listening, voice cloning, additional retrieval or complex audio infrastructure.
 
 ## 7. Shared product experience
+
+### Final navigation and information architecture (2026-12-27)
+- Desktop/mobile order: Home, Discover, My Bookshelf, Community, Borrow & Lend, Profile, with the existing List a book action.
+- My Bookshelf owns Want to Read, Currently Reading, Read, progress, private reading statistics, book-specific AI Reading Companion with existing voice, and private Reading Memories.
+- Community owns social feeds, reader discovery, public profiles/bookshelves, ratings/reviews, follows and existing interactions. Personal conversations, reflections and memories remain private; existing visibility controls are unchanged.
+- Borrow & Lend replaces My Library and retains physical copies/listings, borrowing/lending, handover/returns, history, payments and earnings.
+- Preserve legacy links through redirects and reuse existing components, API contracts and persisted data; no feature expansion or full redesign.
+
 - One account and coherent navigation across discovery, borrowing, community and reading workspace.
 - Reuse the same canonical book identity across listings, shelves, reviews and notes.
 - Provide loading, empty, error and success states; usable responsive interface.

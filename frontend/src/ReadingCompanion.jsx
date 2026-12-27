@@ -84,11 +84,11 @@ export default function ReadingCompanion({ token, bookId }) {
   };
 
   if (loading && !state) return <section className="content-section"><Spinner label="Opening your reading conversation…" /><Alert>{error}</Alert></section>;
-  if (!state) return <section className="content-section"><Alert>{error}</Alert><Button onClick={load}>Try again</Button><a className="back-link" href="#/community">Back to bookshelf</a></section>;
+  if (!state) return <section className="content-section"><Alert>{error}</Alert><Button onClick={load}>Try again</Button><a className="back-link" href="#/bookshelf">Back to bookshelf</a></section>;
   const status = { READ: "Read", CURRENTLY_READING: "Currently Reading", WANT_TO_READ: "Want to Read" }[state.book.reading_status];
   return <section className="content-section companion-page">
-    <a className="back-link" href="#/community">← Back to bookshelf</a>
-    <a className="back-link" href={`#/memories?book_id=${bookId}`}>Reading Memories for this book →</a>
+    <a className="back-link" href="#/bookshelf">← Back to bookshelf</a>
+    <a className="back-link" href={`#/bookshelf/memories?book_id=${bookId}`}>Reading Memories for this book →</a>
     <PageHeader eyebrow="AI reading companion" title={state.book.title} description="A private space to explore ideas and reflect on your reading." action={<Button variant="ghost" disabled={busy || olderBusy || !state.exchanges.length} onClick={() => setResetting(true)}>Reset conversation</Button>} />
     <div className="companion-book"><BookCover title={state.book.title} coverUrl={state.book.cover_url} compact /><div><strong>{state.book.authors?.join(", ") || state.book.author || "Author not listed"}</strong><p>{status}{state.book.progress_pages != null ? ` · Page ${state.book.progress_pages}` : state.book.progress_percent != null ? ` · ${state.book.progress_percent}%` : ""}</p><small>{state.book.reading_status === "READ" ? "Whole-book discussion is available, with uncertainty acknowledged." : "Spoiler precautions are on. Tell the companion what you have already encountered."}</small></div></div>
     <p className="companion-notice">{state.source_notice}</p>

@@ -174,7 +174,7 @@ async function requestBook(devtools) {
   await clickText(devtools, "Request");
   await waitFor(devtools, `document.body.textContent.includes('Choose your reading dates')`, "borrow date dialog");
   await clickText(devtools, "Send request");
-  await waitFor(devtools, `document.body.textContent.includes('Track it in My Library')`, "request success");
+  await waitFor(devtools, `document.body.textContent.includes('Track it in Borrow & Lend')`, "request success");
 }
 
 async function verifyVoiceSearch(devtools) {
@@ -216,8 +216,8 @@ async function verifyVoiceSearch(devtools) {
 }
 
 async function libraryAction(devtools, tab, action, expectedStatus) {
-  await route(devtools, "/library");
-  await waitFor(devtools, `document.body.textContent.includes('My Library')`, "library page");
+  await route(devtools, "/borrow-lend");
+  await waitFor(devtools, `document.body.textContent.includes('Borrow & Lend')`, "library page");
   if (tab) await clickText(devtools, tab);
   await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, `${tab} loan card`);
   await clickText(devtools, action);
@@ -285,7 +285,7 @@ async function main() {
     await logout(devtools);
 
     await login(devtools, borrowerEmail);
-    await route(devtools, "/library");
+    await route(devtools, "/borrow-lend");
     await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, "borrower ready loan");
     await openCoordination(devtools);
     await waitFor(devtools, `/^\\d{6}$/.test(document.querySelector('.handover-pin strong')?.textContent.trim() || '')`, "borrower handover PIN");
@@ -295,7 +295,7 @@ async function main() {
     await logout(devtools);
 
     await login(devtools, ownerEmail);
-    await route(devtools, "/library");
+    await route(devtools, "/borrow-lend");
     await clickText(devtools, "Lending");
     await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, "lender ready loan");
     await openCoordination(devtools);
@@ -305,7 +305,7 @@ async function main() {
     await logout(devtools);
 
     await login(devtools, borrowerEmail);
-    await route(devtools, "/library");
+    await route(devtools, "/borrow-lend");
     await waitFor(devtools, `[...document.querySelectorAll('.loan-card h3')].some(x => x.textContent === ${quoted(title)})`, "active borrowing loan");
     await openCoordination(devtools);
     await sendCoordinationMessage(devtools, "I will return it tomorrow morning.");

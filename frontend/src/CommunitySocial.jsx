@@ -3,13 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { Alert, BookCover, Button, EmptyState, PageHeader, Spinner, formatDate } from './components';
 
-const profileLink = username => `#/readers/${encodeURIComponent(username)}`;
+const profileLink = username => `#/community/readers/${encodeURIComponent(username)}`;
 const STATUS = { WANT_TO_READ:'Want to Read', CURRENTLY_READING:'Currently Reading', READ:'Read' };
 const ACTIVITY = { SHELF_ADDED:'added to Want to Read', READING_STARTED:'started reading', BOOK_COMPLETED:'finished reading', REVIEW_PUBLISHED:'published a rating or review of' };
 
-export function CommunityHub({ token, user, children }) {
-  const [tab,setTab]=useState('shelf');
-  return <><nav className="community-nav" aria-label="Community sections">{[['shelf','My bookshelf'],['feed','Community feed'],['readers','Discover readers']].map(([value,label])=><button key={value} className={tab===value ? 'is-active' : ''} aria-pressed={tab===value} onClick={()=>setTab(value)}>{label}</button>)}<a href={profileLink(user.username)}>My reader profile</a></nav>{tab==='shelf' ? children : tab==='feed' ? <CommunityFeed token={token} /> : <ReaderDiscovery token={token} />}</>;
+export function CommunityHub({ token, user, path }) {
+  const readers = path === '/community/readers';
+  return <><nav className="community-nav" aria-label="Community sections">{[['/community','Community feed'],['/community/readers','Discover readers']].map(([href,label])=><a key={href} href={`#${href}`} className={path===href ? 'is-active' : ''} aria-current={path===href ? 'page' : undefined}>{label}</a>)}<a href={profileLink(user.username)}>My reader profile</a></nav>{readers ? <ReaderDiscovery token={token} /> : <CommunityFeed token={token} />}</>;
 }
 
 export function ShelfVisibility({ token, book, onChanged }) {

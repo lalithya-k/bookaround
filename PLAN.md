@@ -192,6 +192,13 @@ Community Phase 1 was personal-only. Phase 5 now implements the approved profile
 ### D3 gate
 Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.
 
+### Final navigation refactor (2026-12-27)
+- [x] Separate the private reading workspace from social Community; default Community to the activity feed.
+- [x] Rename My Library to Borrow & Lend and preserve all physical-copy/loan/financial workflows.
+- [x] Share desktop/mobile navigation order and active states; canonicalize private/social routes and preserve bookmarked deep links and memory filters.
+- [x] Reuse existing frontend components/APIs/data without backend, schema or dependency changes.
+- [x] Complete full backend tests, frontend lint/build and production browser regression; document results and commit locally without pushing. See PROGRESS.md section 23.
+
 ## 6. Day 4 — Refinement (Dec 28)
 - [ ] Run full two-user journey across all pillars, including authentication, payments and AI failures.
 - [ ] Check responsive layout, navigation, loading/empty/error/success states, accessibility basics and consistent styling.

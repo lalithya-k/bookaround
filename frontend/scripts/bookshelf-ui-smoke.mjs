@@ -30,6 +30,13 @@ const injected = `(() => {
   window.fetch=async(input,options={})=>{
     const path=new URL(String(input),location.origin).pathname; const method=options.method||'GET';
     if(path.endsWith('/auth/me')) return json({user_id:7,name:'Shelf Reader',username:'shelf_reader',email:'shelf@example.com',latitude:12.9,longitude:77.5,location_name:'Bengaluru'});
+    if(path.includes('/dashboard/loans/')) return json({borrowing:[],lending:[]});
+    if(path.includes('/dashboard/requests/') || path.includes('/payments/')) return json([]);
+    if(path.endsWith('/community/feed')) return json({items:[],has_more:false});
+    if(path.endsWith('/community/recommendations')) return json([]);
+    if(path.endsWith('/community/readers')) return json({items:[],has_more:false});
+    if(path.endsWith('/community/me')) return json({bio:'',share_activity:false});
+    if(path.endsWith('/copies/mine')) return json([]);
     if(path.endsWith('/books') && method==='GET') return json([book]);
     if(path.endsWith('/books/11')) return json(book);
     if(path.endsWith('/books/11/copies')) return json([]);
@@ -53,7 +60,7 @@ async function main() {
     await click(devtools, "Add to shelf"); await waitFor(devtools, "document.body.textContent.includes('Saved to Want to Read')", "catalogue shelf action");
     await devtools.eval("window.location.hash='/books/11'"); await waitFor(devtools, "!!document.querySelector('.book-detail-head')", "book details");
     if (!(await devtools.eval("!!document.querySelector('.book-detail-head .shelf-quick-action')"))) throw new Error("Book detail shelf action missing");
-    await devtools.eval("window.location.hash='/community'"); await waitFor(devtools, "document.body.textContent.includes('Personal bookshelf') && document.body.textContent.includes('The Reading Life')", "bookshelf page");
+    await devtools.eval("window.location.hash='/bookshelf'"); await waitFor(devtools, "document.body.textContent.includes('My Bookshelf') && document.body.textContent.includes('The Reading Life')", "bookshelf page");
     await click(devtools, "Update"); await waitFor(devtools, "document.body.textContent.includes('Save reading record')", "reading editor");
     await devtools.eval(`(()=>{const selects=[...document.querySelectorAll('.shelf-editor select')];const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(selects[0],'CURRENTLY_READING');selects[0].dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await delay(100); await devtools.eval(`(()=>{const input=document.querySelector('.shelf-editor input[type=number]');const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(input,'35');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -62,7 +69,36 @@ async function main() {
     await click(devtools, "Currently Reading"); await waitFor(devtools, "!!document.querySelector('.shelf-card')", "moved shelf record");
     await devtools.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     if (!(await devtools.eval("document.documentElement.scrollWidth<=window.innerWidth && getComputedStyle(document.querySelector('.shelf-card')).gridTemplateColumns.split(' ').length===2"))) throw new Error("Bookshelf mobile layout overflowed");
-    console.log("Bookshelf browser smoke: PASS (catalogue action, detail action, shelf tabs, progress update, statistics, mobile layout)");
+    // Both navigation surfaces share order, canonical hrefs and route ownership.
+    const expected = ['Home','Discover','My Bookshelf','Community','Borrow & Lend','Profile'];
+    for (const selector of ['.sidebar nav','.mobile-nav']) {
+      if (JSON.stringify(await devtools.eval(`[...document.querySelectorAll('${selector} a')].map(e=>e.textContent.trim())`)) !== JSON.stringify(expected)) throw new Error('Navigation order differs: '+selector);
+    }
+    for (const width of [320,390,768,1280]) {
+      await devtools.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<900});
+      if (!await devtools.eval('document.documentElement.scrollWidth<=innerWidth')) throw new Error('Navigation overflow at '+width);
+      if (width<900 && !await devtools.eval("[...document.querySelectorAll('.mobile-nav a')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.height>=44})")) throw new Error('Mobile navigation clipped');
+    }
+    const routes = [['/library','/borrow-lend','Borrow & Lend'],['/community','/community','Community'],['/community/readers','/community/readers','Community'],['/bookshelf/','/bookshelf','My Bookshelf'],['/discover','/discover','Discover'],['/profile','/profile','Profile'],['/home','/home','Home']];
+    for (const [route,canonical,label] of routes) {
+      await devtools.eval(`location.hash=${q(route)}`);
+      await waitFor(devtools, `location.hash===${q('#'+canonical)} && document.querySelector('.sidebar nav [aria-current=page]')?.textContent===${q(label)}`, 'route '+route);
+      if (!await devtools.eval(`document.querySelector('.mobile-nav [aria-current=page]')?.textContent===${q(label)}`)) throw new Error('Desktop/mobile active mismatch');
+      if (canonical.startsWith('/community') && await devtools.eval("!!document.querySelector('.bookshelf-page,.companion-page,.memories-page') || document.body.textContent.includes('AI Reading Companion')")) throw new Error('Personal reading leaked into Community');
+    }
+    await devtools.eval("location.hash='/community/readers'");
+    await waitFor(devtools,"document.querySelector('h1')?.textContent==='Discover readers'",'reader directory');
+    await devtools.send('Page.reload');
+    await waitFor(devtools,"document.querySelector('h1')?.textContent==='Discover readers'",'directory reload');
+    await devtools.eval("location.hash='/community'");
+    await waitFor(devtools,"document.querySelector('h1')?.textContent==='Reading together'",'feed destination');
+    await devtools.eval('history.back()');
+    await waitFor(devtools,"document.querySelector('h1')?.textContent==='Discover readers'",'browser back');
+    await devtools.eval('history.forward()');
+    await waitFor(devtools,"document.querySelector('h1')?.textContent==='Reading together'",'browser forward');
+    await devtools.eval("document.querySelector('.sidebar__lend').click()");
+    await waitFor(devtools,"location.hash==='#/lend' && document.querySelector('.mobile-lend').getAttribute('aria-current')==='page'",'list action');
+    console.log("Bookshelf browser smoke: PASS (catalogue action, detail action, shelf tabs, progress update, statistics, navigation order/active states, 320/390/768/1280px layout, library redirect, directory reload, back/forward, list action)");
   } finally { devtools.close(); await fetch(`${browserUrl}/json/close/${page.id}`); }
 }
 

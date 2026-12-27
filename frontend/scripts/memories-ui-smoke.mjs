@@ -40,9 +40,15 @@ const injected=`(()=>{
 async function main(){
  const page=await(await fetch(`${browserUrl}/json/new?about:blank`,{method:'PUT'})).json();const d=new Devtools(page.webSocketDebuggerUrl);
  try{
-  await d.send('Page.enable');await d.send('Runtime.enable');await d.send('Page.addScriptToEvaluateOnNewDocument',{source:injected});await d.send('Page.navigate',{url:`${appUrl}/#/community`});
-  await waitFor(d,"document.body.textContent.includes('Personal bookshelf')",'shelf');await click(d,'Reading Memories');
+  await d.send('Page.enable');await d.send('Runtime.enable');await d.send('Page.addScriptToEvaluateOnNewDocument',{source:injected});await d.send('Page.navigate',{url:`${appUrl}/#/bookshelf`});
+  await waitFor(d,"document.body.textContent.includes('My Bookshelf')",'shelf');await click(d,'Reading Memories');
   await waitFor(d,"document.body.textContent.includes('Saved reading memories') && document.body.textContent.includes('Atomic Habits')",'memories');
+  await d.eval("location.hash='/memories?book_id=12'");
+  await waitFor(d,"location.hash==='#/bookshelf/memories?book_id=12' && document.querySelector('[aria-label=\"Filter memories by book\"]')?.value==='12'",'legacy filtered memories redirect');
+  await d.send('Page.reload');
+  await waitFor(d,"document.querySelector('[aria-label=\"Filter memories by book\"]')?.value==='12'",'filtered memory reload');
+  await d.eval("location.hash='/bookshelf/memories'");
+  await waitFor(d,"document.querySelector('.remember-section .memory-card h3')?.textContent==='Dune'",'all memories restored');
   if(!await d.eval("document.body.textContent.includes('Private to you') && document.querySelector('.remember-section .memory-card h3')?.textContent==='Dune'"))throw new Error('Privacy or resurfacing missing');
   await d.eval("(()=>{const e=document.querySelector('[aria-label=\"Filter memories by book\"]');e.value='12';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await waitFor(d,"document.querySelectorAll('.memory-card').length===1 && document.querySelector('.memory-card h3').textContent==='Atomic Habits'",'book filter');
