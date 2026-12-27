@@ -24,6 +24,7 @@ def test_migrations_are_complete_and_idempotent(isolated_test_database):
             "013_reading_voice_usage.sql",
             "014_community_social.sql",
             "015_comment_duplicate_key.sql",
+            "016_reading_retention.sql",
             ]
 
             cursor.execute(

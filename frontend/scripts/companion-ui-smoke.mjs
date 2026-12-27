@@ -34,6 +34,7 @@ const injected = `(() => {
     if(path.endsWith('/auth/me'))return json({user_id:7,name:'Companion Reader',username:'companion',email:'companion@example.com',latitude:12.9,longitude:77.5});
     if(path.endsWith('/bookshelf'))return json([book]);
     if(path.endsWith('/bookshelf/stats'))return json({total_books:1,want_to_read:0,currently_reading:1,read:0,pages_read:60,completed_this_year:0});
+    if(path.endsWith('/reading-memories/suggestions'))return json([]);
     if(path.endsWith('/companion'))return json({book,book_kind:'fiction',revision:saved.revision,exchanges:saved.exchanges,has_more:false,starters:["Help me reflect on a character's choices so far.","What themes could I pay attention to as I read?"],source_notice:'The companion has no book text. Page progress does not establish chapter boundaries; spoiler-free answers cannot be guaranteed.'});
     if(path.endsWith('/companion/messages')){
       const body=JSON.parse(options.body);window.__requests.push(body);
@@ -58,7 +59,7 @@ async function main() {
     await waitFor(devtools, "document.body.textContent.includes('My Bookshelf')", "bookshelf");
     await click(devtools, "Currently Reading1");
     await waitFor(devtools, "!!document.querySelector('.shelf-card')", "reading shelf");
-    await click(devtools, "Reading companion");
+    await click(devtools, "Reading Companion");
     await waitFor(devtools,"location.hash==='#/bookshelf/books/11'",'canonical companion link');
     await devtools.eval("location.hash='/community/books/11'");
     await waitFor(devtools,"location.hash==='#/bookshelf/books/11' && document.querySelector('.mobile-nav [aria-current=page]')?.textContent==='My Bookshelf'",'legacy companion redirect');

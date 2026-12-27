@@ -1,6 +1,6 @@
 /* oxlint-disable react/set-state-in-effect -- effects manage media lifecycle */
 /* oxlint-disable react/only-export-components -- audio conversion is also exercised by browser tests */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { Alert, Button } from "./components";
 
@@ -8,15 +8,22 @@ export const SPEECH_LANGUAGES = { 'en-IN':'English', 'hi-IN':'Hindi', 'bn-IN':'B
 const PLAYBACK_LANGUAGES = ['en-IN','hi-IN','bn-IN','gu-IN','kn-IN','mr-IN','pa-IN','ta-IN','te-IN','ml-IN','od-IN'];
 const stopAudio = (except) => window.dispatchEvent(new CustomEvent('bookaround-stop-audio',{detail:except}));
 
-function textLanguage(text) {
-  for (const [pattern, language] of [[/[\u0900-\u097f]/,'hi-IN'],[/[\u0980-\u09ff]/,'bn-IN'],[/[\u0a00-\u0a7f]/,'pa-IN'],[/[\u0a80-\u0aff]/,'gu-IN'],[/[\u0b00-\u0b7f]/,'od-IN'],[/[\u0b80-\u0bff]/,'ta-IN'],[/[\u0c00-\u0c7f]/,'te-IN'],[/[\u0c80-\u0cff]/,'kn-IN'],[/[\u0d00-\u0d7f]/,'ml-IN']]) {
-    if (pattern.test(text)) return language;
-  }
-  return /[\u0600-\u06ff\u1c50-\u1c7f\uabc0-\uabff]/.test(text) ? '' : 'en-IN';
+let playbackLanguage = (() => { try { return localStorage.getItem('bookaround-audio-language') || 'en-IN'; } catch { return 'en-IN'; } })();
+const languageSnapshot = () => PLAYBACK_LANGUAGES.includes(playbackLanguage) ? playbackLanguage : 'en-IN';
+const subscribeLanguage = listener => { window.addEventListener('bookaround-audio-language',listener); return ()=>window.removeEventListener('bookaround-audio-language',listener); };
+const usePlaybackLanguage = () => useSyncExternalStore(subscribeLanguage,languageSnapshot);
+
+export function ReadingAudioPreference() {
+  const language = usePlaybackLanguage();
+  return <label className="audio-preference">Listen in<select aria-label="Playback language" value={language} onChange={event=>{
+    stopAudio(); playbackLanguage=event.target.value;
+    try { localStorage.setItem('bookaround-audio-language',playbackLanguage); } catch { /* Session preference still works. */ }
+    window.dispatchEvent(new Event('bookaround-audio-language'));
+  }}>{PLAYBACK_LANGUAGES.map(code=><option key={code} value={code}>{SPEECH_LANGUAGES[code]}</option>)}</select><small>Shared across replies and memories. Translated for audio when needed.</small></label>;
 }
 
 export function ReadingPlayback({ token, sourceKind, sourceId, text, autoPlay = false }) {
-  const [language, setLanguage] = useState(() => textLanguage(text));
+  const language = usePlaybackLanguage();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [url, setUrl] = useState('');
@@ -73,11 +80,10 @@ export function ReadingPlayback({ token, sourceKind, sourceId, text, autoPlay = 
   }, [autoPlay]);
 
   return <div className="reading-playback">
-    <div className="voice-controls"><label>Listen in<select aria-label="Playback language" value={language} disabled={loading} onChange={event=>setLanguage(event.target.value)}>{!language && <option value="">Choose a supported language</option>}{PLAYBACK_LANGUAGES.map(code=><option key={code} value={code}>{SPEECH_LANGUAGES[code]}</option>)}</select></label>
+    <div className="voice-controls">
       <Button type="button" variant="ghost" disabled={loading || !language} onClick={listen}>{loading ? 'Preparing audio…' : url ? 'Replay' : 'Listen'}</Button>
       {url && <><Button type="button" variant="ghost" onClick={async()=>{try { if(playing){audio.current.pause();setPlaying(false);}else{stopAudio(owner.current);await audio.current.play();setPlaying(true);} }catch{setError('Playback could not start. Try Listen again.');}}}>{playing ? 'Pause' : 'Resume'}</Button><Button type="button" variant="ghost" onClick={()=>stopAudio()}>Stop audio</Button></>}
     </div><audio ref={audio} preload="none" onEnded={()=>setPlaying(false)} onError={()=>{setPlaying(false);setError('Audio playback failed. Text is still available.');}} />
-    {!language && <small>This script may not support playback. Choose a supported language; this does not translate the text.</small>}
     <Alert>{error}</Alert>
   </div>;
 }
@@ -103,7 +109,7 @@ export async function recordingWav(blob) {
   } finally { await context.close(); }
 }
 
-export function ReadingRecorder({ token, bookId, disabled, onTranscript }) {
+export function ReadingRecorder({ token, bookId, memoryId, disabled, onTranscript }) {
   const [language,setLanguage] = useState('en-IN');
   const [phase,setPhase] = useState('idle');
   const [seconds,setSeconds] = useState(0);
@@ -121,6 +127,7 @@ export function ReadingRecorder({ token, bookId, disabled, onTranscript }) {
     setPhase('processing'); request.current=new AbortController();
     try {
       const body=new FormData();body.append('file',blob,'recording.wav');body.append('book_id',String(bookId));body.append('language_code',code);
+      if(memoryId)body.append('memory_id',String(memoryId));
       const result=await api('/reading-voice/transcribe',{method:'POST',token,body,signal:request.current.signal});
       if(id!==attempt.current)return;
       setPreview(result.transcript);wav.current=null;setCanRetry(false);setPhase('review');
@@ -159,7 +166,7 @@ export function ReadingRecorder({ token, bookId, disabled, onTranscript }) {
     {phase==='permission' && <span role="status">Waiting for microphone permission…</span>}{phase==='processing' && <span role="status">Transcribing…</span>}
     {phase!=='idle' && <Button type="button" variant="ghost" onClick={cancel}>Cancel recording</Button>}
     {phase==='error' && canRetry && <Button type="button" disabled={disabled} onClick={()=>{setError('');transcribe(wav.current.blob,attempt.current,wav.current.language);}}>Retry transcription</Button>}
-  </div><small className="voice-hint">Up to 29 seconds. Recording is sent to Sarvam only after stopping, is not saved by BookAround, and is never sent as a chat message automatically.</small><Alert>{error}</Alert>
+  </div><small className="voice-hint">Up to 29 seconds. Recording is sent to Sarvam only after stopping, is not saved by bookaround, and is never sent as a chat message automatically.</small><Alert>{error}</Alert>
     {phase==='review' && <div className="transcription-review"><label>Review and edit transcription<textarea aria-label="Edit transcription" dir="auto" rows="3" value={preview} onChange={event=>setPreview(event.target.value)} /></label><small>{preview.length}/2000 · Review recognition, language and names before sending.</small><Button type="button" variant="ghost" disabled={disabled || !preview.trim() || preview.length>2000} onClick={()=>{if(onTranscript(preview.trim())!==false){setPreview('');setPhase('idle');}}}>Use transcription</Button></div>}
   </section>;
 }

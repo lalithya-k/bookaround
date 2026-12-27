@@ -8,6 +8,7 @@ from io import BytesIO
 import logging
 import math
 import os
+import re
 from threading import RLock
 from time import monotonic, perf_counter
 import wave
@@ -32,6 +33,13 @@ TTS_LANGUAGES = {f'{code}-IN': LANGUAGES[code] for code in ['en','hi','bn','gu',
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 MAX_SECONDS = 30
 CHUNK_LIMIT = 2400  # Below the documented 2,500-character REST limit.
+TRANSLATION_MODEL = 'mayura:v1'
+IDENTIFICATION_MODEL = 'text-lid'
+TRANSLATION_CONFIG = 'formal:fully-native:v1'
+TARGET_SCRIPTS = {'en-IN':r'[A-Za-z]','hi-IN':r'[\u0904-\u0939]','mr-IN':r'[\u0904-\u0939]',
+    'bn-IN':r'[\u0985-\u09b9]','gu-IN':r'[\u0a85-\u0ab9]','kn-IN':r'[\u0c85-\u0cb9]',
+    'ml-IN':r'[\u0d05-\u0d39]','od-IN':r'[\u0b05-\u0b39]','pa-IN':r'[\u0a05-\u0a39]',
+    'ta-IN':r'[\u0b85-\u0bb9]','te-IN':r'[\u0c05-\u0c39]'}
 CACHE_TTL = 900
 CACHE_MAX_BYTES = 32 * 1024 * 1024
 _cache = OrderedDict()
@@ -63,15 +71,15 @@ def validate_wav(audio, *, recording=True):
         raise HTTPException(415, 'Use a valid mono 16-bit 16 kHz PCM WAV recording') from exc
 
 
-def split_text(text):
+def split_text(text, limit=CHUNK_LIMIT):
     chunks = []
     while text:
-        if len(text) <= CHUNK_LIMIT:
+        if len(text) <= limit:
             chunks.append(text)
             break
-        cut = max(text.rfind(mark, 0, CHUNK_LIMIT) for mark in ['. ', '। ', '\n', ' '])
-        minimum = max(CHUNK_LIMIT // 2, len(text) - CHUNK_LIMIT)
-        cut = cut + 1 if cut >= minimum else CHUNK_LIMIT
+        cut = max(text.rfind(mark, 0, limit) for mark in ['. ', '। ', '\n', ' '])
+        minimum = max(limit // 2,len(text)-limit) if len(text)<=2*limit else limit//2
+        cut = cut + 1 if cut >= minimum else limit
         chunks.append(text[:cut])
         text = text[cut:]
     return chunks
@@ -79,7 +87,13 @@ def split_text(text):
 
 def reserve_usage(user_id, operation, model, language, units):
     try:
-        rate = float(os.getenv('SARVAM_STT_INR_PER_MINUTE', '0.49')) / 60 if operation == 'transcribe' else float(os.getenv('SARVAM_TTS_INR_PER_1000_CHARS', '2')) / 1000
+        if operation == 'transcribe':
+            rate = float(os.getenv('SARVAM_STT_INR_PER_MINUTE', '0.49')) / 60
+        else:
+            setting,default = {'identify':('SARVAM_LID_INR_PER_1000_CHARS','0.35'),
+                'translate':('SARVAM_TRANSLATE_INR_PER_1000_CHARS','2'),
+                'synthesize':('SARVAM_TTS_INR_PER_1000_CHARS','2')}[operation]
+            rate = float(os.getenv(setting,default))/1000
         if not math.isfinite(rate) or rate < 0:
             raise ValueError
     except ValueError as exc:
@@ -164,6 +178,84 @@ class BulbulService:
             raise SarvamAPIError('Speech provider returned invalid audio. Please retry.') from exc
 
 
+class ReadingTextService:
+    """Official REST text services; never silently substitute untranslated speech."""
+    def __init__(self, *, api_key=None, transport=None):
+        self.api_key = (api_key or os.getenv('SARVAM_API_KEY','')).strip()
+        self.transport = transport
+
+    async def call(self, path, body):
+        if not self.api_key or self.api_key.startswith('replace_'):
+            raise SarvamConfigurationError('Reading audio translation is not configured. Text is still available.')
+        try:
+            async with httpx.AsyncClient(timeout=30,transport=self.transport) as client:
+                response = await client.post('https://api.sarvam.ai/'+path,
+                    headers={'api-subscription-key':self.api_key},json=body)
+            if response.status_code==429:
+                raise SarvamAPIError('Language service is busy. Please retry shortly.',429)
+            if response.status_code>=400:
+                raise SarvamAPIError('Audio translation is unavailable. Retry, or continue reading the original text.')
+            data = response.json()
+            if not isinstance(data,dict):
+                raise ValueError
+            return data
+        except httpx.TimeoutException as exc:
+            raise SarvamAPIError('Audio translation timed out. Please retry.',504) from exc
+        except (httpx.HTTPError,ValueError) as exc:
+            raise SarvamAPIError('Language service returned no usable result. Please retry.') from exc
+
+    async def identify(self,text):
+        data = await self.call('text-lid',{'input':text[:1000]})
+        language = data.get('language_code')
+        if language not in TTS_LANGUAGES:
+            raise SarvamAPIError('The source language could not be identified as a supported playback language. Text is still available.',422)
+        return language
+
+    async def translate(self,text,source,target):
+        data = await self.call('translate',{'input':text,'source_language_code':source,
+            'target_language_code':target,'model':TRANSLATION_MODEL,'mode':'formal','output_script':'fully-native'})
+        translated = data.get('translated_text')
+        if not isinstance(translated,str) or not translated.strip() or len(translated)>6000:
+            raise SarvamAPIError('Translation returned no usable text. Please retry.')
+        if source!=target and translated.strip()==text.strip():
+            raise SarvamAPIError('Translation did not change the text. Please retry; the original will not be spoken in the wrong language.')
+        if not re.search(TARGET_SCRIPTS[target],translated):
+            raise SarvamAPIError('Translation did not return the requested script. Please retry; the original text is still available.')
+        return translated.strip()
+
+
+async def prepared_text(user_id,text,target):
+    """One dominant source-language identification per original, bounded cached chunks."""
+    identity = (user_id,'language',IDENTIFICATION_MODEL,sha256(text.encode()).hexdigest())
+    source = cached(identity)
+    identification_calls = translation_calls = 0
+    if source is None:
+        usage_id = reserve_usage(user_id,'identify',IDENTIFICATION_MODEL,'auto',min(len(text),1000))
+        started = perf_counter(); success = False
+        try:
+            source = (await ReadingTextService().identify(text)).encode()
+            cache_audio(identity,source); identification_calls = 1; success = True
+        finally:
+            finish_usage(usage_id,started,success)
+    source = source.decode()
+    if source==target:
+        return text,source,identification_calls,0
+    output = []
+    for chunk in split_text(text,1000):
+        key = (user_id,'translation',TRANSLATION_MODEL,TRANSLATION_CONFIG,source,target,sha256(chunk.encode()).hexdigest())
+        translated = cached(key)
+        if translated is None:
+            usage_id = reserve_usage(user_id,'translate',TRANSLATION_MODEL,target,len(chunk))
+            started = perf_counter(); success = False
+            try:
+                translated = (await ReadingTextService().translate(chunk,source,target)).encode()
+                cache_audio(key,translated); translation_calls += 1; success = True
+            finally:
+                finish_usage(usage_id,started,success)
+        output.append(translated.decode())
+    return '\n'.join(output),source,identification_calls,translation_calls
+
+
 def cached(key):
     with _cache_guard:
         now = monotonic()
@@ -185,13 +277,17 @@ def cache_audio(key, audio):
 
 
 async def synthesize(user_id, source_kind, source_id, text, language):
+    if language not in TTS_LANGUAGES:
+        raise HTTPException(422,'Choose a supported playback language')
     # Collapse concurrent playback requests for this reader in this process.
     lock = _locks.setdefault(user_id, asyncio.Lock())
     async with lock:
+        original_digest = sha256(text.encode()).hexdigest()
+        text,source,identifications,translations = await prepared_text(user_id,text,language)
         output = []
         calls = 0
         for chunk in split_text(text):
-            digest = sha256((TTS_MODEL + os.getenv('SARVAM_TTS_SPEAKER','') + language + chunk).encode()).hexdigest()
+            digest = sha256(('pcm16k:wav:v2'+IDENTIFICATION_MODEL+TRANSLATION_MODEL+TRANSLATION_CONFIG+original_digest+source+TTS_MODEL + os.getenv('SARVAM_TTS_SPEAKER','') + language + chunk).encode()).hexdigest()
             key = (user_id, source_kind, source_id, digest)
             audio = cached(key)
             if audio is None:
@@ -214,4 +310,6 @@ async def synthesize(user_id, source_kind, source_id, text, language):
                 _, frames = validate_wav(audio,recording=False)
                 writer.writeframes(frames)
         return {'audio': base64.b64encode(result.getvalue()).decode(), 'content_type': 'audio/wav',
-                'provider_calls': calls, 'cached': calls == 0}
+                'provider_calls': calls, 'cached': calls + translations + identifications == 0,
+                'source_language_code':source,'language_code':language,'translated':source!=language,
+                'spoken_text':text,'translation_calls':translations,'identification_calls':identifications}

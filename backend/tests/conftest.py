@@ -97,3 +97,15 @@ def mock_background_memory_provider(monkeypatch):
         def complete_structured(self, **kwargs):
             return StructuredCompletion(MemoryExtraction(memories=[]),0,0,0,0)
     monkeypatch.setattr('app.services.reading_memories.SarvamChatService', lambda **kw: EmptyMemoryChat())
+
+
+@pytest.fixture(autouse=True)
+def mock_reading_text_services(monkeypatch):
+    # No newly added identification/translation calls may escape automated tests.
+    from app.services.reading_voice import ReadingTextService
+    async def identify(self,text):
+        return 'en-IN'
+    async def translate(self,text,source,target):
+        return 'Translated '+text
+    monkeypatch.setattr(ReadingTextService,'identify',identify)
+    monkeypatch.setattr(ReadingTextService,'translate',translate)

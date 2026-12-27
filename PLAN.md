@@ -166,7 +166,7 @@ Community Phase 1 was personal-only. Phase 5 now implements the approved profile
 - [x] Add private memory storage and durable per-conversation processing checkpoints, leases and failure cooldown.
 - [x] Reuse structured Sarvam 105B output to select exact reader excerpts and classify four categories; validate provenance and suppress exact/near duplicates.
 - [x] Process persisted exchanges independently of input method after successful companion responses; failures cannot interrupt saved conversations. Provide explicit recovery of pending conversation batches.
-- [x] Build responsive Reading Memories with book filter, edit/delete, source revisit, and seven-day Remember This? resurfacing.
+- [x] Build responsive Reading Memories with book filter, edit/delete and source revisit. The original seven-day resurfacing is superseded by the approved natural-retention refinement below.
 - [x] Keep canonical Unicode plain text ready for future playback; no Saaras/Bulbul integration or new vector infrastructure.
 - [x] Verify tests/build/browser journeys and a live fiction/nonfiction extraction corpus; record actual quality, token usage and limitations in PROGRESS.md.
 
@@ -200,6 +200,18 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 - [x] Complete full backend tests, frontend lint/build and production browser regression; document results and commit locally without pushing. See PROGRESS.md section 23.
 
 ## 6. Day 4 — Refinement (Dec 28)
+
+### Natural retention refinement (approved 2026-12-27)
+- [x] Reuse bookshelf, structured Sarvam 105B, existing extraction checkpoints and backend-only voice services.
+- [x] Add optional Discuss/Recall/Reflect/Revisit modes, concise grounded prompting, bounded approved-memory context and safe Markdown.
+- [x] Add reader-approved editable/dismissible memory suggestions; preserve existing saved memories and original sources; make approved saves immediately visible.
+- [x] Add migration 016 for lifecycle, next review/stage/count and reveal/completion sessions. Use 1/3/7/14/30-day intervals, explicit due completion, idempotent/concurrent safety and non-advancing manual revisits.
+- [x] Integrate recall-first text/voice/reveal/complete/continue UI, Home due/upcoming states and shared listening preference without changing navigation.
+- [x] Verify official language identification/Mayura/Bulbul contracts; translate before synthesis, bypass same-language translation, cache all relevant parameters and record usage/costs/failures.
+- [x] Add deterministic migration/privacy/mode/schedule/translation tests and real API/PostgreSQL browser retention coverage; run existing P2P/social/discovery regressions and live fiction/nonfiction/audio evaluations.
+- [x] Finish final verification record: 136 backend tests, 45 focused reading tests, lint/build/audit, production retention/media and existing social/P2P/discovery journeys. See PROGRESS.md section 24.
+- [x] User review approved; owner explicitly requested committing the verified changes and pushing to main.
+
 - [ ] Run full two-user journey across all pillars, including authentication, payments and AI failures.
 - [ ] Check responsive layout, navigation, loading/empty/error/success states, accessibility basics and consistent styling.
 - [ ] Evaluate AI with representative catalog queries, notes, diagrams and recall answers; record actual results and limitations.
@@ -216,7 +228,7 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 
 ## 8. Scope and dependency controls
 
-P0 is defined by PRODUCT.md. Phase 5 explicitly approves simple reader discovery and review likes/comments; reactions on other activity types remain deferred. Defer waitlists, overdue reminders, additional voice features, flashcards, spaced repetition, general community messaging, discussion groups and manual diagram editing until core gates pass. Accepted-loan pickup/return coordination is explicitly part of the Day 1 P2P gate. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
+P0 is defined by PRODUCT.md. Phase 5 explicitly approves simple reader discovery and review likes/comments; reactions on other activity types remain deferred. The natural-retention refinement explicitly approves simple in-app 1/3/7/14/30-day reviews and translated listening, not complex spaced repetition. Defer waitlists, overdue reminders, further voice features, flashcards, general community messaging, discussion groups and manual diagram editing until core gates pass. Accepted-loan pickup/return coordination is explicitly part of the Day 1 P2P gate. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
 
 ## 9. Codex execution protocol
 

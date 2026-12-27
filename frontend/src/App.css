@@ -467,3 +467,24 @@ button:disabled {
 @media(max-width:480px) { .community-nav { padding:0 1rem; gap:0.4rem; } .community-nav button,.community-nav a { font-size:0.8rem; } .social-panel,.review-card,.feed-card { padding:0.9rem; } }
 
 .sidebar__lend[aria-current="page"], .mobile-lend[aria-current="page"] { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.audio-preference { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin:1rem 0; font-size:.9rem; }
+.audio-preference select { width:auto; max-width:100%; }
+.audio-preference small { flex-basis:100%; color:var(--muted); }
+.companion-modes { display:flex; flex-wrap:wrap; gap:.5rem; margin:1rem 0; }
+.companion-modes button { border:1px solid #d9cfbd; background:#fffdf8; border-radius:2rem; padding:.5rem 1rem; cursor:pointer; }
+.companion-modes button[aria-pressed="true"] { background:var(--ink); color:#fffdf8; }
+.companion-markdown { overflow-wrap:anywhere; line-height:1.65; }
+.companion-markdown p { white-space:normal; margin:.6rem 0; }
+.companion-markdown pre { max-width:100%; white-space:pre-wrap; background:#f0eadf; padding:.75rem; border-radius:.5rem; }
+.companion-markdown ul,.companion-markdown ol { padding-left:1.4rem; }
+.companion-composer .reading-recorder { margin:.5rem 0; }
+.memory-suggestions { margin:1.5rem 0; border:1px solid #d9cfbd; border-radius:1rem; padding:1.2rem; background:#f9f5eb; }
+.memory-suggestion + .memory-suggestion { border-top:1px solid #d9cfbd; padding-top:1rem; margin-top:1rem; }
+.memory-suggestion p { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; }
+.memory-source label,.memory-suggestion label { display:grid; gap:.5rem; margin:1rem 0; }
+.memory-source textarea,.memory-suggestion textarea { width:100%; }
+.memory-source blockquote { margin:1rem 0; padding:1rem; background:#f6f1e7; border-left:3px solid var(--gold); white-space:pre-wrap; overflow-wrap:anywhere; }
+.home-memories { display:flex; align-items:center; justify-content:space-between; gap:1rem; background:#f6f1e7; margin-top:1.5rem; border-radius:1rem; }
+.home-memories p { max-width:55ch; }
+@media(max-width:600px) { .home-memories { display:block; border-radius:0; } .memory-suggestions { padding:1rem; } .companion-modes button { flex:1; padding:.5rem; } }

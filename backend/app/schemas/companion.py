@@ -12,6 +12,7 @@ class CompanionRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     request_id: UUID
     expected_revision: int = Field(ge=0)
+    mode: Literal['discuss','recall','reflect','revisit'] = 'discuss'
 
     @field_validator("message")
     @classmethod

@@ -75,9 +75,11 @@ def main():
                 base = f"/bookshelf/{book_id}/companion"
                 state = client.get(base, headers=headers).json()
                 started = perf_counter()
+                mode={'fiction_followup':'reflect','nonfiction_application':'recall','unknown_reflection':'revisit',
+                      'telugu_reflection':'reflect'}.get(case_id,'discuss')
                 response = client.post(base+"/messages", headers=headers, json={"message": message,
-                    "request_id": str(uuid4()), "expected_revision": state["revision"]})
-                item = dict(case=case_id, title=title, reading_status=status, message=message,
+                    "request_id": str(uuid4()), "expected_revision": state["revision"],"mode":mode})
+                item = dict(case=case_id, title=title, reading_status=status, message=message,mode=mode,
                             status_code=response.status_code, elapsed_ms=round((perf_counter()-started)*1000,2), response=response.json())
                 if response.status_code == 200:
                     saved = client.get(base, headers=headers).json()

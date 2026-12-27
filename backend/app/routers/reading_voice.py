@@ -27,7 +27,7 @@ def playback_text(user_id, source_kind, source_id):
                 JOIN user_book ub ON ub.user_id=c.user_id AND ub.book_id=c.book_id
                 WHERE e.exchange_id=%s AND c.user_id=%s''', (source_id,user_id))
         else:
-            cursor.execute('SELECT text FROM reading_memory WHERE memory_id=%s AND user_id=%s', (source_id,user_id))
+            cursor.execute("SELECT text FROM reading_memory WHERE memory_id=%s AND user_id=%s AND state='SAVED'", (source_id,user_id))
         row = cursor.fetchone()
         if not row:
             raise HTTPException(404, 'Saved reading text not found')
@@ -36,12 +36,19 @@ def playback_text(user_id, source_kind, source_id):
 
 @router.post('/transcribe')
 async def transcribe(current_user: CurrentUser, file: Annotated[UploadFile, File()],
-                     book_id: Annotated[int, Form(gt=0)], language_code: Annotated[str, Form()] = 'en-IN'):
+                     book_id: Annotated[int, Form(gt=0)], language_code: Annotated[str, Form()] = 'en-IN',
+                     memory_id: Annotated[int | None, Form(gt=0)] = None):
     try:
         if language_code not in speech.STT_LANGUAGES and language_code != 'unknown':
             raise HTTPException(422, 'Choose a supported transcription language')
         with get_connection() as conn, conn.cursor() as cursor:
-            load_book(cursor,current_user.user_id,book_id)
+            if memory_id is None:
+                load_book(cursor,current_user.user_id,book_id)
+            else:
+                cursor.execute("SELECT 1 FROM reading_memory WHERE memory_id=%s AND user_id=%s AND book_id=%s AND state='SAVED'",
+                    (memory_id,current_user.user_id,book_id))
+                if not cursor.fetchone():
+                    raise HTTPException(404,'Saved reading memory not found')
         if (file.content_type or '').split(';')[0] not in {'audio/wav','audio/x-wav'} or not (file.filename or '').lower().endswith('.wav'):
             raise HTTPException(415, 'Companion recordings must be PCM WAV')
         audio = await file.read(speech.MAX_AUDIO_BYTES + 1)

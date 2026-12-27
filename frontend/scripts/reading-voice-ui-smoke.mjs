@@ -30,6 +30,7 @@ const injected=`(()=>{
     if(path.endsWith('/reading-voice/transcribe')){window.__sttCalls++;const file=options.body.get('file');const a=await file.arrayBuffer();const v=new DataView(a);if(v.getUint32(24,true)!==16000 || v.getUint16(22,true)!==1 || a.byteLength<=44)throw new Error('Recorder did not produce PCM WAV');window.__uploadedBytes=a.byteLength;if(window.__sttFail){window.__sttFail=false;return json({detail:'Speech provider unavailable; retry transcription.'},503);}return json({transcript:'Reading a few pages every morning matters to me.',language_code:'en-IN'});}
     if(path.endsWith('/reading-voice/synthesize')){window.__ttsCalls++;window.__lastTts=JSON.parse(options.body);if(window.__ttsFail){window.__ttsFail=false;return json({detail:'Speech provider unavailable; retry Listen.'},503);}return json({audio:wav(),content_type:'audio/wav',provider_calls:1,cached:false});}
     if(path.endsWith('/reading-memories/books'))return json([{book_id:11,title:book.title,memory_count:1,pending_exchanges:0}]);
+    if(path.endsWith('/reading-memories/suggestions'))return json([]);
     if(path.endsWith('/reading-memories/remember'))return json([memory]);
     if(path.endsWith('/reading-memories'))return json({items:[memory],has_more:false});
     return json({detail:'Unexpected path '+path},404);
@@ -58,11 +59,15 @@ async function main(){
     await wait(d,"!document.querySelector('audio').paused",'resume');if(!await d.eval(`document.querySelector('audio').currentTime>=${time}`))throw new Error('Resume restarted audio');
     await click(d,'Stop audio');if(!await d.eval("document.querySelector('audio').paused && document.querySelector('audio').currentTime===0"))throw new Error('Stop failed');
     await click(d,'Replay');await wait(d,"!document.querySelector('audio').paused",'replay');if(await d.eval('window.__ttsCalls!==2'))throw new Error('Replay resynthesized unchanged text');
-    await d.eval("document.querySelector('.voice-auto input').click()");await type(d,'#companion-message','A second reflection');await click(d,'Send message');await wait(d,'window.__ttsCalls===3','optional auto playback');
+    await d.eval("(()=>{const e=document.querySelector('[aria-label=\"Playback language\"]');e.value='te-IN';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await wait(d,"[...document.querySelectorAll('audio')].every(e=>e.paused)",'language change stops previous playback');
+    await d.eval("document.querySelector('.voice-auto input').click()");await type(d,'#companion-message','A second reflection');await click(d,'Send message');await wait(d,"window.__ttsCalls===3 && window.__lastTts.language_code==='te-IN'",'optional auto playback uses selected language');
     await d.eval("document.querySelector('.voice-auto input').click()");await wait(d,"[...document.querySelectorAll('audio')].every(e=>e.paused)",'disable auto stops audio');
     await d.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});if(!await d.eval('document.documentElement.scrollWidth<=innerWidth'))throw new Error('Voice mobile overflow');
     await mkdir(new URL('../../logs/',import.meta.url),{recursive:true});await writeFile(new URL('../../logs/reading-voice-mobile.png',import.meta.url),Buffer.from((await d.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
-    await d.eval("location.hash='/bookshelf/memories'");await wait(d,"!!document.querySelector('.memory-card')",'memory voice');await click(d,'Listen');await wait(d,"window.__lastTts.source_kind==='memory'",'saved memory synthesis');await wait(d,"!document.querySelector('audio').paused",'memory playback');
+    await d.eval("location.hash='/bookshelf/memories'");await wait(d,"!!document.querySelector('.memory-card')",'memory voice');
+    if(!await d.eval("document.querySelectorAll('[aria-label=\"Playback language\"]').length===1 && document.querySelector('[aria-label=\"Playback language\"]').value==='te-IN'"))throw new Error('Shared language preference lost');
+    await click(d,'Listen');await wait(d,"window.__lastTts.source_kind==='memory' && window.__lastTts.language_code==='te-IN'",'saved memory synthesis');await wait(d,"!document.querySelector('audio').paused",'memory playback');
     if(!await d.eval('document.documentElement.scrollWidth<=innerWidth'))throw new Error('Memory voice mobile overflow');
     await writeFile(new URL('../../logs/reading-memory-voice-mobile.png',import.meta.url),Buffer.from((await d.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
     await d.eval("sessionStorage.setItem('voice-unsupported','1');location.hash='/bookshelf/books/11'");await d.send('Page.reload');await wait(d,"document.body.textContent.includes('Voice recording is unavailable')",'unsupported browser fallback');

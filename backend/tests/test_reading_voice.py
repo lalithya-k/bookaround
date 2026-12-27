@@ -12,7 +12,7 @@ from app.services import reading_voice as speech
 from app.services.sarvam import SarvamAPIError
 from app.services.reading_memories import ReadingMemoryService
 from tests.test_companion import FakeChat, request, setup_shelf
-from tests.test_memories import MemoryChat, REFLECTION, candidate, seed_exchange
+from tests.test_memories import MemoryChat, REFLECTION, candidate, seed_exchange, approve_suggestions
 from tests.test_p2p import register_and_login
 
 
@@ -85,6 +85,7 @@ def test_owned_playback_cache_long_text_edits_and_deleted_sources(client,monkeyp
     uid,headers,bid=setup_shelf(client)
     _,eid=seed_exchange(uid,bid,assistant=('A thought about reading. '*170)[:4000])
     ReadingMemoryService(MemoryChat([candidate(eid)])).extract(uid,bid)
+    approve_suggestions(client,headers)
     memory=client.get('/reading-memories',headers=headers).json()['items'][0]
     calls=[]
     async def fake(self,text,lang):
@@ -112,6 +113,13 @@ def test_owned_playback_cache_long_text_edits_and_deleted_sources(client,monkeyp
     assert client.delete(f'/bookshelf/{bid}',headers=headers).status_code==204
     assert post().status_code==404
     assert post('memory',mid).status_code==200 # Independent saved memory remains private and usable.
+    async def transcript(*args,**kwargs):return {'transcript':'A new reflection.','language_code':'en-IN'}
+    monkeypatch.setattr(speech.SarvamService,'transcribe',transcript)
+    def record(auth=headers,book=bid):
+        return client.post('/reading-voice/transcribe',headers=auth,files={'file':('revisit.wav',wav(),'audio/wav')},
+            data={'book_id':book,'memory_id':mid})
+    assert record().status_code==200 # Revisit voice does not require an existing shelf entry.
+    assert record(auth=other).status_code==404 and record(book=999999).status_code==404
     assert client.delete(f'/reading-memories/{mid}',headers=headers).status_code==204
     assert post('memory',mid).status_code==404
     assert client.get('/reading-voice/usage',headers=other).json()['items']==[]
@@ -165,7 +173,7 @@ def test_partial_failure_retry_and_concurrent_cache(client,monkeypatch):
         return await asyncio.gather(*[speech.synthesize(uid,'exchange',2,'Another short reflection.','hi-IN') for _ in range(2)])
     results=asyncio.run(parallel())
     assert sum(item['provider_calls'] for item in results)==1 and len(calls)==4
-    usage=client.get('/reading-voice/usage',headers=headers).json()['items'][0]
+    usage=next(item for item in client.get('/reading-voice/usage',headers=headers).json()['items'] if item['operation']=='synthesize')
     assert usage['provider_attempts']==4 and usage['failed_attempts']==1
 
 

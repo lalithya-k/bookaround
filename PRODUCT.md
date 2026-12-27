@@ -147,22 +147,30 @@ A reader can resume a private conversation for each bookshelf book, discuss idea
 - Automatic memory extraction, notes, diagrams, voice and social features are outside this milestone.
 
 ### Phase 3 reading memories (2026-12-27)
-- Automatically select meaningful reader-authored excerpts from saved companion exchanges using structured Sarvam 105B output. Categories distinguish personal reflections, key takeaways, character/story memories and interesting ideas. Greetings, trivial replies, unrelated requests and unadopted assistant claims are excluded.
+- Select meaningful reader-authored excerpts from saved companion exchanges using structured Sarvam 105B output. The retention refinement below requires reader approval before a new suggestion becomes a saved memory. Categories distinguish personal reflections, key takeaways, character/story memories and interesting ideas. Greetings, trivial replies, unrelated requests and unadopted assistant claims are excluded.
 - Store each memory privately by user and canonical book, with source conversation/exchange, original excerpt, editable Unicode plain text and timestamps. These are reader recollections rather than independently verified book facts. Editing never changes the original provenance.
 - Reading Memories supports book-wise filtering, editing, deletion and revisiting the source excerpt. Saved memories survive conversation reset; the source exchange becomes unavailable but the original excerpt remains.
-- Remember This? resurfaces up to three memories saved at least seven days ago and not revisited within seven days. This is a simple in-app reminder with no grading or spaced-repetition algorithm.
+- Remember This? now uses the approved progressive retention schedule below, replacing the original seven-day restriction. It remains an in-app reminder with no grading or answer evaluation.
 - A shared pipeline reads persisted exchanges regardless of input method. Checkpoints prevent successful batches from being processed again; trivial/duplicate prefilters and near-duplicate validation limit unnecessary calls and duplicate memories. Extraction failure must never interrupt the companion reply.
 - Plain `text` is the reusable memory content for future Bulbul playback. Phase 3 adds no Saaras/Bulbul calls, speech fields, vector infrastructure, quizzes, flashcards, push notifications or community social features.
 
 ### Phase 4 voice-based reading companion (2026-12-27)
 - Optional microphone messages use Saaras through the authenticated backend. Record, stop, cancel and retry; review/edit recognition before explicitly using and sending the transcript. Text remains available without microphone permission or working voice services.
-- Listen to saved companion responses and reading memories with Bulbul. Pause, stop and replay; optional automatic playback applies only to new replies and is disabled by default. Language selection is explicit and does not translate text.
+- Listen to saved companion responses and reading memories with Bulbul. Pause, stop and replay; optional automatic playback applies only to new replies and is disabled by default. One shared listening preference now translates different-language text before synthesis, as specified below.
 - Voice-confirmed messages enter the existing conversation and memory pipeline unchanged. Memory content remains private Unicode plain text with no speech-specific schema changes.
 - Backend verifies PCM audio format, bytes and actual duration, authorizes each saved-text playback, chunks long synthesis requests, bounds ephemeral audio caching, and records provider attempts/latency/estimated cost without storing recordings or transcripts in telemetry.
 - Saaras v4 REST supports English and 22 Indian languages; Bulbul v4 Flash REST supports English and ten Indian languages. Provider availability and quality vary. Use HTTPS or localhost for microphone access, acknowledge recognition errors and browser autoplay restrictions, and preserve the text fallback.
 - No real-time streaming, continuous listening, voice cloning, additional retrieval or complex audio infrastructure.
 
 ## 7. Shared product experience
+
+### Natural retention refinement (2026-12-27, approved scope)
+- Discuss (default/free-form), Recall, Reflect and Revisit reuse the existing Sarvam 105B conversation pipeline. Replies favor concise reader-to-reader discussion and occasional single follow-ups, with fiction/nonfiction context, gentle recall cues, uncertainty and existing progress/spoiler safeguards. Revisit may use up to three approved private memories for that reader/book, never another reader's memories or unapproved suggestions.
+- Meaningful reader-authored moments appear as private **A moment worth remembering.** suggestions. Readers save, edit or dismiss; only approved suggestions enter **Your Reading Memories**. Existing saved memories remain saved. Original provenance is immutable, duplicate/dismissed excerpts are suppressed, and extraction stays best effort and input-method independent.
+- New saves are first due after one day. Explicit completion of a due **Scheduled revisit** advances to intervals of 3, 7, 14 and subsequently 30 days from completion. **Revisit now** is always available and never advances the schedule. Present a book/category-aware prompt before revealing the reflection; allow optional text/voice response, reveal, explicit completion and optional companion continuation, without correctness evaluation. Draft responses are not persisted unless explicitly sent to the companion.
+- Home shows due count, an available revisit and upcoming/empty guidance. Reading Memories separates due prompts from all saved memories, retains book filters/edit/delete/listen and supports immediate save visibility without a manual-refresh dependency. This is simple in-app scheduling, not a scheduler service, notifications or a flashcard engine.
+- Shared English/ten-Indian-language listening uses Sarvam text language identification, same-language bypass, Mayura translation when needed and Bulbul synthesis. Failures never silently play English; originals remain unchanged. Private caches/usage accounting include identification, translation, target language and model/configuration. No new retrieval/vector pipeline is introduced.
+- Existing navigation, P2P, discovery and community privacy remain intact. Review is required before committing or pushing this refinement.
 
 ### Final navigation and information architecture (2026-12-27)
 - Desktop/mobile order: Home, Discover, My Bookshelf, Community, Borrow & Lend, Profile, with the existing List a book action.
@@ -196,6 +204,6 @@ Complex payment settlement, delivery logistics, interactive maps, crowdsourced p
 - Hybrid retrieval is resolved for the MVP: Sarvam `embeddinggemma-2`, exact PostgreSQL `REAL[]` scoring and Reciprocal Rank Fusion with catalogue keyword results. Production-scale pgvector indexing remains a later deployment decision.
 - Authentication and privacy defaults, based on existing implementation.
 - Exact onboarding selection count and rating scale.
-- Whether P1 voice recall and spaced repetition can be promoted to P0 after the audit.
+- Complex spaced repetition, notifications and wider voice features remain deferred; the simple retention intervals and existing reading voice are explicitly approved above.
 
 These decisions are not finalized. Codex must not silently assume live financial commitments or destructive architectural changes. The product owner approves material scope changes.

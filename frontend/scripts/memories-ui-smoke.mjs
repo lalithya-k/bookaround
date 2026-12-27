@@ -24,13 +24,16 @@ const injected=`(()=>{
  if(path.endsWith('/auth/me'))return json({user_id:7,name:'Memory Reader',username:'memory',email:'memory@example.com'});
  if(path.endsWith('/bookshelf'))return json([]);
  if(path.endsWith('/bookshelf/stats'))return json({total_books:0,currently_reading:0,read:0,pages_read:0,completed_this_year:0});
+ if(path.endsWith('/reading-memories/suggestions'))return json([]);
  if(path.endsWith('/reading-memories/books'))return json([{book_id:11,title:'Dune',memory_count:items.filter(x=>x.book_id===11).length,pending_exchanges:1},{book_id:12,title:'Atomic Habits',memory_count:items.filter(x=>x.book_id===12).length,pending_exchanges:0}]);
  if(path.endsWith('/reading-memories/remember'))return json(items.filter(x=>x.created_at===old&&!x.last_revisited_at&&(!bid||String(x.book_id)===bid)));
  if(path.endsWith('/reading-memories/extract'))return json(window.__failExtract?{status:'failed',saved_count:0}:{status:'up_to_date',saved_count:0});
  if(path.endsWith('/reading-memories'))return json({items:items.filter(x=>!bid||String(x.book_id)===bid),has_more:false});
+ const session=path.match(/reading-memories\\/(\\d+)\\/revisits\\/synthetic-session\\/(reveal|complete)$/);
+ if(session){const item=items.find(x=>x.memory_id===Number(session[1]));return json(session[2]==='reveal'?item:{memory:item,schedule_advanced:false,already_completed:false});}
  const match=path.match(/reading-memories\\/(\\d+)(?:\\/(revisit))?$/);
  if(match){const id=Number(match[1]);let item=items.find(x=>x.memory_id===id);if(!item)return json({detail:'Not found'},404);
- if(match[2]){item.last_revisited_at=fresh;persist();return json(item);}
+ if(match[2]){persist();return json({revisit_id:'synthetic-session',memory_id:id,book_id:item.book_id,book_title:item.book_title,prompt:'What stays with you from this book today?',scheduled:false});}
  if(options.method==='PATCH'){const body=JSON.parse(options.body);Object.assign(item,{text:body.text,category:body.category,is_edited:true,updated_at:fresh});persist();return json(item);}
  if(options.method==='DELETE'){items=items.filter(x=>x.memory_id!==id);persist();return json(null,204);}}
  return json({detail:'Unexpected test request '+path},404);
@@ -42,7 +45,7 @@ async function main(){
  try{
   await d.send('Page.enable');await d.send('Runtime.enable');await d.send('Page.addScriptToEvaluateOnNewDocument',{source:injected});await d.send('Page.navigate',{url:`${appUrl}/#/bookshelf`});
   await waitFor(d,"document.body.textContent.includes('My Bookshelf')",'shelf');await click(d,'Reading Memories');
-  await waitFor(d,"document.body.textContent.includes('Saved reading memories') && document.body.textContent.includes('Atomic Habits')",'memories');
+  await waitFor(d,"document.body.textContent.includes('Your Reading Memories') && document.body.textContent.includes('Atomic Habits')",'memories');
   await d.eval("location.hash='/memories?book_id=12'");
   await waitFor(d,"location.hash==='#/bookshelf/memories?book_id=12' && document.querySelector('[aria-label=\"Filter memories by book\"]')?.value==='12'",'legacy filtered memories redirect');
   await d.send('Page.reload');
@@ -55,13 +58,16 @@ async function main(){
   await click(d,'Edit');await waitFor(d,"!!document.querySelector('.memory-editor textarea')",'edit dialog');
   await d.eval(`(()=>{const e=document.querySelector('.memory-editor textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${q('I will put my book beside the kettle and read five pages after making my morning tea.')});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await click(d,'Save memory');await waitFor(d,"document.body.textContent.includes('read five pages') && !document.querySelector('.memory-editor')",'save edit');
-  await click(d,'Revisit');await waitFor(d,"!!document.querySelector('.memory-source blockquote')",'source excerpt');
-  if(!await d.eval("document.querySelector('.memory-source blockquote').textContent.includes('cue to read every morning')"))throw new Error('Original source lost after edit');
-  await click(d,'Close memory');await d.send('Page.reload');await waitFor(d,"document.body.textContent.includes('read five pages')",'persistence');
+  await click(d,'Revisit now');await waitFor(d,"!!document.querySelector('[aria-label=\"Your revisit reflection\"]')",'recall prompt');
+  if(await d.eval("document.querySelector('.memory-source').textContent.includes('read five pages')"))throw new Error('Reflection revealed early');
+  await click(d,'Reveal original reflection');await waitFor(d,"!!document.querySelector('.memory-source blockquote')",'reveal');
+  if(!await d.eval("document.querySelector('.memory-source details p').textContent.includes('cue to read every morning')"))throw new Error('Original source lost after edit');
+  await click(d,'Complete revisit');await waitFor(d,"document.querySelector('.memory-source').textContent.includes('Revisit complete')",'complete');
+  await click(d,'Close revisit');await d.send('Page.reload');await waitFor(d,"document.body.textContent.includes('read five pages')",'persistence');
   await d.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   if(!await d.eval('document.documentElement.scrollWidth<=window.innerWidth'))throw new Error('Mobile overflow');
   await d.eval("(()=>{const e=document.querySelector('[aria-label=\"Filter memories by book\"]');e.value='11';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-  await waitFor(d,"document.querySelector('.memory-card h3')?.textContent==='Dune'",'fiction filter');await d.eval('window.__failExtract=true');await click(d,'Find memories from conversation');
+  await waitFor(d,"document.querySelector('.memory-card h3')?.textContent==='Dune'",'fiction filter');await d.eval('window.__failExtract=true');await click(d,'Find meaningful moments');
   await waitFor(d,"document.body.textContent.includes('Your conversation is saved')",'extraction failure');
   await d.eval("(()=>{const e=document.querySelector('[aria-label=\"Filter memories by book\"]');e.value='12';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await waitFor(d,"document.querySelectorAll('.memory-card').length===1 && document.querySelector('.memory-card h3').textContent==='Atomic Habits'",'delete book');await click(d,'Delete');

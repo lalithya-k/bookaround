@@ -44,6 +44,13 @@ def candidate(eid,text=REFLECTION,category='PERSONAL_REFLECTION'):
     return ExtractedMemory(source_exchange_id=eid,excerpt=text,category=category)
 
 
+def approve_suggestions(client,headers):
+    for item in client.get('/reading-memories/suggestions',headers=headers).json():
+        result=client.post(f"/reading-memories/{item['memory_id']}/decision",headers=headers,
+            json={'decision':'save','expected_updated_at':item['updated_at']})
+        assert result.status_code==200
+
+
 def test_memory_persistence_source_edit_delete_and_privacy(client):
     uid,headers,bid=setup_shelf(client)
     conv,eid=seed_exchange(uid,bid)
@@ -52,6 +59,8 @@ def test_memory_persistence_source_edit_delete_and_privacy(client):
     assert result.saved_count==1 and result.provider_calls==1
     assert ReadingMemoryService(chat).extract(uid,bid).status=='up_to_date'
     assert len(chat.calls)==1
+    assert client.get('/reading-memories',headers=headers).json()['items']==[]
+    approve_suggestions(client,headers)
     page=client.get('/reading-memories',headers=headers).json()
     item=page['items'][0]
     assert item['text']==REFLECTION and item['source_excerpt']==REFLECTION
@@ -62,7 +71,7 @@ def test_memory_persistence_source_edit_delete_and_privacy(client):
     mid=item['memory_id']
     assert client.patch(f'/reading-memories/{mid}',headers=other,json={'text':TAKEAWAY,'category':'KEY_TAKEAWAY','expected_updated_at':item['updated_at']}).status_code==404
     assert client.delete(f'/reading-memories/{mid}',headers=other).status_code==404
-    assert client.post(f'/reading-memories/{mid}/revisit',headers=other).status_code==404
+    assert client.post(f'/reading-memories/{mid}/revisit',headers=other,json={}).status_code==404
     assert client.post('/reading-memories/extract',headers=other,json={'book_id':bid}).status_code==404
     changed=client.patch(f'/reading-memories/{mid}',headers=headers,json={'text':TAKEAWAY,'category':'KEY_TAKEAWAY','expected_updated_at':item['updated_at']})
     assert changed.status_code==200
@@ -106,6 +115,7 @@ def test_near_duplicates_and_edit_conflict(client):
     assert ReadingMemoryService(MemoryChat([candidate(eid2,similar,'KEY_TAKEAWAY')])).extract(uid,bid).saved_count==0
     _,eid3=seed_exchange(uid,bid)
     ReadingMemoryService(MemoryChat([candidate(eid3)])).extract(uid,bid)
+    approve_suggestions(client,headers)
     items=client.get('/reading-memories',headers=headers).json()['items']
     assert len(items)==2
     assert client.patch(f"/reading-memories/{items[0]['memory_id']}",headers=headers,json={'text':similar,'category':'KEY_TAKEAWAY','expected_updated_at':items[0]['updated_at']}).status_code==409
@@ -138,6 +148,7 @@ def test_reset_during_extraction_and_saved_source_survives_reset(client):
     assert client.get('/reading-memories',headers=headers).json()['items']==[]
     _,eid2=seed_exchange(uid,bid)
     ReadingMemoryService(MemoryChat([candidate(eid2)])).extract(uid,bid)
+    approve_suggestions(client,headers)
     reset_conversation(uid,bid,1)
     item=client.get('/reading-memories',headers=headers).json()['items'][0]
     assert item['source_exchange_id'] is None and item['source_excerpt']==REFLECTION
@@ -151,12 +162,16 @@ def test_resurfacing_filter_and_lease_prevents_duplicate_calls(client):
     chat=MemoryChat([candidate(eid)],callback=lambda:inner.append(ReadingMemoryService(MemoryChat()).extract(uid,bid).status))
     ReadingMemoryService(chat).extract(uid,bid)
     assert inner==['busy']
+    approve_suggestions(client,headers)
     assert client.get('/reading-memories/remember',headers=headers).json()==[]
     with get_connection() as conn,conn.cursor() as cursor:
-        cursor.execute("UPDATE reading_memory SET created_at=CURRENT_TIMESTAMP-INTERVAL '8 days'")
+        cursor.execute("UPDATE reading_memory SET next_review_at=CURRENT_TIMESTAMP-INTERVAL '1 day'")
     older=client.get(f'/reading-memories/remember?book_id={bid}',headers=headers).json()
     assert len(older)==1
     assert client.get('/reading-memories?book_id=999999',headers=headers).json()['items']==[]
-    assert client.post(f"/reading-memories/{older[0]['memory_id']}/revisit",headers=headers).status_code==200
+    mid=older[0]['memory_id']
+    session=client.post(f'/reading-memories/{mid}/revisit',headers=headers,json={'scheduled':True}).json()['revisit_id']
+    assert client.post(f'/reading-memories/{mid}/revisits/{session}/reveal',headers=headers).status_code==200
+    assert client.post(f'/reading-memories/{mid}/revisits/{session}/complete',headers=headers).json()['schedule_advanced']
     assert client.get('/reading-memories/remember',headers=headers).json()==[]
     assert client.get('/reading-memories/books',headers=headers).json()[0]['memory_count']==1

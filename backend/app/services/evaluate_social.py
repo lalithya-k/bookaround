@@ -56,7 +56,7 @@ def main():
             for uid in [ids['alice'],ids['bob']]:
                 cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status) VALUES(%s,%s,'WANT_TO_READ')",(uid,bid))
             cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status,rating) VALUES(%s,%s,'READ',3)",(ids['alice'],hidden))
-        assert migrations.run_migrations()==['014_community_social.sql','015_comment_duplicate_key.sql']
+        assert migrations.run_migrations()==['014_community_social.sql','015_comment_duplicate_key.sql','016_reading_retention.sql']
         assert migrations.run_migrations()==[]
         with get_connection() as conn,conn.cursor() as cursor:
             cursor.execute('SELECT rating,is_public FROM book_review WHERE user_id=%s AND book_id=%s',(ids['alice'],hidden))

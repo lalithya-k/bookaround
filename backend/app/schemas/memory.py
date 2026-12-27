@@ -39,7 +39,8 @@ class ExtractRequest(BaseModel):
 
 class ExtractionResult(BaseModel):
     status: Literal['processed','skipped','up_to_date','busy','retry_later','failed']
-    saved_count: int = 0
+    saved_count: int = Field(default=0,description='Legacy persisted-candidate count, not reader-approved saves')
+    suggested_count: int = 0
     rejected_count: int = 0
     provider_calls: int = 0
     total_tokens: int = 0
@@ -59,6 +60,30 @@ class ReadingMemory(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_revisited_at: datetime | None
+    state: Literal['SUGGESTED','SAVED','DISMISSED'] = 'SAVED'
+    next_review_at: datetime | None = None
+    review_count: int = 0
+    review_stage: int = 0
+
+
+class MemoryDecision(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    decision: Literal['save','dismiss']
+    expected_updated_at: datetime
+
+
+class RevisitStart(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    scheduled: bool = False
+
+
+class RevisitSession(BaseModel):
+    revisit_id: str
+    memory_id: int
+    book_id: int
+    book_title: str
+    prompt: str
+    scheduled: bool
 
 
 class MemoryPage(BaseModel):
