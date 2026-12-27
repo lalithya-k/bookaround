@@ -413,3 +413,35 @@ button:disabled {
 .transcription-review label { display:grid; gap:0.4rem; }
 .transcription-review textarea { width:100%; box-sizing:border-box; resize:vertical; border:1px solid var(--border, #d9ded9); padding:0.7rem; border-radius:0.6rem; font:inherit; }
 @media (max-width:480px) { .voice-controls { align-items:stretch; } .voice-controls label { width:100%; flex-wrap:wrap; } .reading-recorder { padding:0.75rem; } }
+.community-nav { display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem; max-width:1200px; margin:1.5rem auto 0; padding:0 1.5rem; }
+.community-nav button,.community-nav a { font:inherit; font-size:0.9rem; padding:0.65rem 0.85rem; border-radius:0.6rem; background:#fffdf8; color:#49245e; border:1px solid #ddd3c4; text-decoration:none; }
+.community-nav .is-active { background:#49245e; color:#fff; }
+.social-panel,.review-card,.feed-card { padding:1.25rem; border:1px solid #ddd3c4; border-radius:1rem; background:#fffdf8; margin:1rem 0; overflow-wrap:anywhere; }
+.social-panel h3,.review-card p,.feed-card h3 { margin:0.5rem 0; }
+.social-panel p,.social-page .form-note,.book-reviews>p { line-height:1.6; }
+.social-form { display:grid; gap:0.9rem; }
+.social-form label { display:grid; gap:0.4rem; }
+.social-form textarea,.social-form select,.social-search input { width:100%; padding:0.7rem; font:inherit; color:inherit; border:1px solid #d6ccbb; background:#fff; border-radius:0.5rem; }
+.social-form textarea { resize:vertical; }
+.social-form .social-check { display:flex; align-items:flex-start; gap:0.6rem; }
+.social-check input { width:auto; flex:0 0 auto; margin-top:0.25rem; }
+.social-form small,.shelf-visibility small,.review-meta small { color:#635b65; line-height:1.5; }
+.reader-grid,.social-book-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:1rem; }
+.reader-grid .social-panel { margin:0; }
+.social-book,.feed-heading { display:flex; align-items:flex-start; gap:1rem; min-width:0; }
+.social-book { padding:1rem; background:#fffdf8; border:1px solid #ddd3c4; border-radius:1rem; }
+.social-book h3 { margin:0.4rem 0; }
+.social-page a,.review-card a { color:#542463; overflow-wrap:anywhere; }
+.reader-bio,.review-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65; }
+.reader-counts,.reader-links,.social-search { display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center; margin:1rem 0; }
+.social-search label { display:grid; gap:0.4rem; flex:1; min-width:160px; }
+.review-meta { display:flex; flex-wrap:wrap; align-items:center; gap:0.75rem; }
+.review-comments { border-top:1px solid #ddd3c4; padding-top:0.8rem; margin-top:0.8rem; }
+.review-comments article { margin:0.75rem 0; padding:0.75rem; background:#f6f1e7; border-radius:0.6rem; }
+.shelf-visibility { display:grid; gap:0.25rem; }
+.book-reviews { margin-top:2rem; }
+.social-page h1 { overflow-wrap:anywhere; }
+.social-page .reading-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.social-page .reading-stats > div:last-child { grid-column:auto; }
+@media(max-width:700px) { .social-page .reading-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { .community-nav { padding:0 1rem; gap:0.4rem; } .community-nav button,.community-nav a { font-size:0.8rem; } .social-panel,.review-card,.feed-card { padding:0.9rem; } }

@@ -4,6 +4,7 @@ from app.routers import auth, users, bookshelf, catalogue, borrowing, companion,
 
 from app.database import get_connection
 from app.routers import reading_voice
+from app.routers import social
 
 app = FastAPI(title="BookAround API")
 
@@ -30,6 +31,7 @@ app.include_router(bookshelf.router)
 app.include_router(companion.router)
 app.include_router(memories.router)
 app.include_router(reading_voice.router)
+app.include_router(social.router)
 
 @app.get("/health")
 def health_check():

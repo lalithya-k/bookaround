@@ -7,7 +7,12 @@ from pydantic import BaseModel, Field, model_validator
 ReadingStatus = Literal["WANT_TO_READ", "CURRENTLY_READING", "READ"]
 
 
+class BookshelfVisibility(BaseModel):
+    is_public: bool
+
+
 class BookshelfUpsert(BaseModel):
+    is_public: bool | None = None
     reading_status: ReadingStatus
     progress_pages: int | None = Field(default=None, ge=0)
     progress_percent: float | None = Field(default=None, ge=0, le=100)
@@ -31,6 +36,7 @@ class BookshelfUpsert(BaseModel):
 
 
 class BookshelfBook(BaseModel):
+    is_public: bool = False
     book_id: int
     title: str
     author: str | None

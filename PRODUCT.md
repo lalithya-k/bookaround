@@ -112,6 +112,15 @@ A reader can follow another reader, see permitted reading activity and publish a
 - Confirming a borrowed-book return creates or updates the borrower's Read record so completed borrowing contributes to reusable reading history.
 - This phase is private and personal. Public profiles/shelves, follows, activity, ratings and reviews remain later community phases; notes, voice and memory extraction remain separate memorization work. Phase 2 adds companion conversations below.
 
+### Phase 5 community social features (2026-12-27)
+- Extend Community with a feed and reader discovery while retaining the existing personal bookshelf. Reader profiles are public within the signed-in community, with username, optional bio, follower/following counts, public shelf entries and statistics computed only from those public entries.
+- Follow/unfollow is idempotent and disallows self-following. Reader discovery uses overlap with candidates' public books and catalogue subjects, not locations, AI calls or new recommendation infrastructure. A username directory handles cold starts.
+- One independent rating/review per reader/canonical book supports integer ratings 1–5, optional text, edit/delete, public/private visibility, public aggregates, likes and comments. Reviews do not require a loan or shelf membership and survive shelf removal. Only authors can edit/delete their review or delete their comments.
+- Following and Everyone feeds show newly shared public shelf additions, reading starts/completions and published ratings/reviews, with cursor pagination and links to profiles/book details. Repeated status writes, progress-only changes and review text edits do not create duplicate posts.
+- Existing/new shelf entries, migrated ratings and activity sharing default private/off. Each shelf entry and review has explicit visibility; a separate profile switch controls future feed sharing. Making an entry/review private or turning sharing off withdraws relevant feed history. Turning sharing back on does not backfill private/withdrawn history; explicitly republishing a review is a new publication.
+- Public projections exclude email, precise location, payment/loan details, progress/dates, AI conversations, memories and personal reflections. Nothing copies private reading content into social posts automatically. User-authored public reviews/comments may contain spoilers and personal information they choose to publish.
+- No direct messaging, book clubs, real-time notifications, gamification or complex social recommendation algorithms.
+
 ## 6. Memorization and AI reading companion
 
 ### P0

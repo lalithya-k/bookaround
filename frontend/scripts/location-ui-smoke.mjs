@@ -1,9 +1,11 @@
+import { isolatedApiScript } from './isolated-api.mjs';
 const browserUrl = process.env.BOOKAROUND_BROWSER_URL || "http://127.0.0.1:9222";
+const testApiUrl = process.env.BOOKAROUND_TEST_API_URL;
 const appUrl = process.env.BOOKAROUND_APP_URL || "http://127.0.0.1:5173";
 const suffix = Date.now().toString(36);
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const page = await fetch(`${browserUrl}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" }).then((response) => response.json());
+const page = await fetch(`${browserUrl}/json/new?${encodeURIComponent(testApiUrl ? 'about:blank' : appUrl)}`, { method: "PUT" }).then((response) => response.json());
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 let nextId = 1;
 const pending = new Map();
@@ -44,6 +46,7 @@ const click = async (text) => {
 
 try {
   await send("Runtime.enable");
+  if(testApiUrl){await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:isolatedApiScript(testApiUrl)});await send('Page.navigate',{url:appUrl});}
   await waitFor("document.body.textContent.includes('Welcome back')", "authentication page");
   await click("Create account");
   await setField("Full name", "Location Test Reader");
@@ -57,7 +60,7 @@ try {
   await click("Create my account");
   await waitFor("!!document.querySelector('.hero')", "registration");
   await evaluate("window.location.hash='/profile'");
-  await waitFor("document.body.textContent.includes('Reader profile')", "profile");
+  await waitFor("!!document.querySelector('.profile-card')", "profile");
   await click("Update location");
   await setField("Locality, city or PIN code", "560001 update");
   await waitFor("!!document.querySelector('.location-results button')", "updated suggestions");
@@ -67,4 +70,5 @@ try {
   console.log(JSON.stringify({ result: "pass", journey: ["debounced-search", "select", "register", "profile-update"] }));
 } finally {
   socket.close();
+  await fetch(`${browserUrl}/json/close/${page.id}`);
 }

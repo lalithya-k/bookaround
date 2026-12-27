@@ -153,12 +153,13 @@ Suggested allocation: memorization 4h; community 3h; integration 1h. Protect the
 ### D3.3 — Community
 - [x] Phase 1 foundation: extend `user_book` with progress/dates/timestamps and expose authenticated personal bookshelf CRUD, moves, statistics and return-history synchronization.
 - [x] Replace the Community placeholder with responsive Want to Read, Currently Reading and Read tabs; add catalogue, detail and AI-discovery shelf actions.
-- [ ] Add reader profiles, public shelves, follow/unfollow, followers/following; prevent duplicate/self follows.
-- [ ] Generate activity from permitted shelf transitions and published reviews; show followed-reader activity with pagination and empty states.
-- [ ] Add ratings/reviews on book details, with edit/delete for owner and rating validation. Respect visibility preferences; never publish private notes.
+- [x] Phase 5: add reader profiles, public shelves, follow/unfollow, followers/following; prevent duplicate/self follows.
+- [x] Generate activity from permitted shelf transitions and published reviews; show Following/Everyone activity with cursor pagination and empty states.
+- [x] Add ratings/reviews on book details, with edit/delete for owner, public aggregates, review likes/comments and strict rating validation. Respect visibility preferences; never publish private reading content.
+- [x] Add simple reader discovery using shared books/catalogue subjects, with public-only candidate evidence and no AI calls.
 - [ ] Connect followed-reader popularity to discovery if meaningful data exists.
 
-Community Phase 1 stops before public/social behavior: reviews, ratings, feeds and follows remain unimplemented. Reading companion Phase 2, reading memories Phase 3 and optional reading voice Phase 4 are implemented separately.
+Community Phase 1 was personal-only. Phase 5 now implements the approved profiles/follows/reviews/feed/reader-discovery scope without duplicating that bookshelf. Reading companion Phase 2, reading memories Phase 3 and optional reading voice Phase 4 remain independent private flows.
 
 ### D3.4 — Phase 3 reading memories
 - [x] Verify existing bookshelf and companion APIs/UI before changes.
@@ -178,6 +179,15 @@ Community Phase 1 stops before public/social behavior: reviews, ratings, feeds a
 - [x] Chunk long responses within provider limits, bound ephemeral synthesis caching, keep keys backend-only, preserve text fallback and track attempts/latency/estimated INR.
 - [x] Exercise actual English/Hindi Saaras and Bulbul calls, deterministic backend/browser regressions, lint and production build; report results/limits in PROGRESS.md.
 - [x] Update setup/environment examples. No streaming, continuous listening, cloning, new retrieval or audio infrastructure.
+
+### D3.6 — Phase 5 community social features
+- [x] Inspect existing shelf/rating/profile infrastructure and preserve private defaults; migrate legacy ratings privately into independent canonical-book reviews without deleting original values.
+- [x] Add public-within-community reader profiles, public-only statistics/shelves, bio settings, follows and counts/lists.
+- [x] Add integer 1–5 ratings, optional reviews, owner editing/deletion, aggregates, review likes/comments, optimistic concurrency and duplicate protection.
+- [x] Add Following/Everyone feed, links, keyset pagination and empty states; serialize publication/withdrawal rules across shelf writers including returned loans.
+- [x] Add public-evidence shared-book/subject reader recommendations and username browsing, without new AI/provider calls or dependencies.
+- [x] Verify multi-user privacy/ownership, withdrawal/no-backfill, concurrent duplicates, responsive browser journeys and existing P2P/discovery/companion/memory/voice regressions. Record actual results in PROGRESS.md.
+- [x] Update documentation and commit locally; no direct messages, clubs, real-time notifications, gamification, new social algorithms or deployment.
 
 ### D3 gate
 Reader saves notes, generates both diagram types, answers a recall question and receives grounded feedback; another reader follows a profile, sees permitted activity and reads a published review. Verify private notes cannot be accessed by other users. Run tests/build, commit and update progress. If time is insufficient, obtain explicit approval for reduced P0 community scope; defer all P1/P2 first.
@@ -199,7 +209,7 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 
 ## 8. Scope and dependency controls
 
-P0 is defined by PRODUCT.md. Defer waitlists, overdue reminders, additional voice features, flashcards, spaced repetition, likes/comments, similar-reader discovery, general community messaging, discussion groups and manual diagram editing until core gates pass. Accepted-loan pickup/return coordination is explicitly part of the Day 1 P2P gate. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
+P0 is defined by PRODUCT.md. Phase 5 explicitly approves simple reader discovery and review likes/comments; reactions on other activity types remain deferred. Defer waitlists, overdue reminders, additional voice features, flashcards, spaced repetition, general community messaging, discussion groups and manual diagram editing until core gates pass. Accepted-loan pickup/return coordination is explicitly part of the Day 1 P2P gate. Payment sandbox/provider, real refunds and lender settlement, metadata source, semantic model and hosting are pending decisions; surface access blockers immediately. If real payments are unavailable, do not simulate success as a real integration; request approval for a clearly labeled alternative. Confirm hackathon rules on existing code reuse and submission deadline.
 
 ## 9. Codex execution protocol
 

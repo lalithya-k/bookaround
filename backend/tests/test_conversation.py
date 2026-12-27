@@ -47,7 +47,8 @@ def test_similarity_selection_is_grounded_and_uses_history(isolated_test_databas
         with conn.cursor() as cursor:
             cursor.execute("INSERT INTO users(username,name) VALUES('reader','Reader') RETURNING user_id")
             user_id=cursor.fetchone()[0]
-            cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status,rating) VALUES(%s,%s,'READ',5)",(user_id,dune_id))
+            cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status) VALUES(%s,%s,'READ')",(user_id,dune_id))
+            cursor.execute('INSERT INTO book_review(user_id,book_id,rating) VALUES(%s,%s,5)',(user_id,dune_id))
     intent=DiscoveryIntent(intent_type="similar",semantic_query="desert science fiction",
                            reference_books=["Dune"],interests=["political science fiction"])
     selection=SelectionOutput(response_message="Try these grounded matches.",recommendations=[
@@ -100,7 +101,8 @@ def test_explicit_history_request_uses_real_history_instead_of_false_clarificati
         with conn.cursor() as cursor:
             cursor.execute("INSERT INTO users(username,name) VALUES('history_reader','History Reader') RETURNING user_id")
             user_id=cursor.fetchone()[0]
-            cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status,rating) VALUES(%s,%s,'READ',5)",(user_id,dune_id))
+            cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status) VALUES(%s,%s,'READ')",(user_id,dune_id))
+            cursor.execute('INSERT INTO book_review(user_id,book_id,rating) VALUES(%s,%s,5)',(user_id,dune_id))
     ambiguous=DiscoveryIntent(intent_type="ambiguous",semantic_query="recommend a book",needs_clarification=True,
                               clarification_question="What genres do you like?")
     selection=SelectionOutput(response_message="Based on your reading history.",recommendations=[

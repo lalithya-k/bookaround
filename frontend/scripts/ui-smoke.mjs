@@ -1,4 +1,6 @@
+import { isolatedApiScript } from './isolated-api.mjs';
 const browserUrl = process.env.BOOKAROUND_BROWSER_URL || "http://127.0.0.1:9222";
+const testApiUrl = process.env.BOOKAROUND_TEST_API_URL;
 const appUrl = process.env.BOOKAROUND_APP_URL || "http://127.0.0.1:5173";
 const suffix = Date.now().toString(36);
 const ownerEmail = `ui-owner-${suffix}@example.com`;
@@ -11,7 +13,7 @@ const pickupDetails = "Meet beside the staffed information desk";
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function createPage() {
-  const response = await fetch(`${browserUrl}/json/new?${encodeURIComponent(appUrl)}`, { method: "PUT" });
+  const response = await fetch(`${browserUrl}/json/new?${encodeURIComponent(testApiUrl ? 'about:blank' : appUrl)}`, { method: "PUT" });
   if (!response.ok) throw new Error(`Unable to create browser page: ${response.status}`);
   return response.json();
 }
@@ -70,6 +72,7 @@ async function waitFor(devtools, expression, message, timeout = 12000) {
 const quoted = (value) => JSON.stringify(value);
 
 async function clickText(devtools, text) {
+  await waitFor(devtools, `[...document.querySelectorAll('button,a')].some(item=>item.textContent.includes(${quoted(text)}))`, `control ${text}`);
   const found = await devtools.evaluate(`(() => {
     const text = ${quoted(text)};
     const element = [...document.querySelectorAll('button, a')]
@@ -140,7 +143,7 @@ async function logout(devtools) {
 
 async function updateProfileLocation(devtools) {
   await route(devtools, "/profile");
-  await waitFor(devtools, `document.body.textContent.includes('Reader profile')`, "profile page");
+  await waitFor(devtools, `!!document.querySelector('.profile-card')`, "profile page");
   await clickText(devtools, "Update location");
   await setField(devtools, "Locality, city or PIN code", "560001 updated");
   await waitFor(devtools, `!!document.querySelector('.location-results button')`, "profile location suggestions");
@@ -151,11 +154,14 @@ async function updateProfileLocation(devtools) {
 
 async function openBook(devtools) {
   await route(devtools, "/home");
+  await waitFor(devtools, `!!document.querySelector('.search-box input')`, 'catalogue search');
+  await devtools.evaluate(`(()=>{const input=document.querySelector('.search-box input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${quoted(title)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await clickText(devtools,'Search');
   await waitFor(devtools, `[...document.querySelectorAll('.catalog-card h3')].some(x => x.textContent === ${quoted(title)})`, "listed book in catalog");
   const opened = await devtools.evaluate(`(() => {
     const card = [...document.querySelectorAll('.catalog-card')].find(x => x.querySelector('h3')?.textContent === ${quoted(title)});
     if (!card) return false;
-    card.querySelector('button').click();
+    card.querySelector('.card-link').click();
     return true;
   })()`);
   if (!opened) throw new Error("Could not open listed book");
@@ -242,16 +248,17 @@ async function main() {
   const devtools = new Devtools(page.webSocketDebuggerUrl);
   try {
     await devtools.send("Runtime.enable");
+    if(testApiUrl){await devtools.send('Page.enable');await devtools.send('Page.addScriptToEvaluateOnNewDocument',{source:isolatedApiScript(testApiUrl)});await devtools.send('Page.navigate',{url:appUrl});}
     await waitFor(devtools, `document.body.textContent.includes('Join bookaround') || document.body.textContent.includes('Welcome back')`, "bookaround auth page");
 
     await register(devtools, { name: "UI Owner", username: `ui_owner_${suffix}`, email: ownerEmail });
     await updateProfileLocation(devtools);
     await route(devtools, "/lend");
     await waitFor(devtools, `document.body.textContent.includes('List a book')`, "lending form");
-    await clickText(devtools, "Add a new book");
+    await clickText(devtools, "Book not found");
     await setField(devtools, "Title", title);
     await setField(devtools, "Author", "bookaround test reader");
-    await setField(devtools, "ISBN", `9781${Date.now().toString().slice(-9)}`);
+    // Optional ISBN is omitted; checksum validation is covered by catalogue API tests.
     await setField(devtools, "Rental fee", "0");
     await setField(devtools, "Maximum lending days", "14");
     await setField(devtools, "Public pickup area", pickupLocality);

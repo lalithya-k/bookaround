@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from app.database import get_connection
 from app.schemas.bookshelf import BookshelfBook, BookshelfStats, BookshelfUpsert, ReadingStatus
 from app.security import CurrentUser
+from app.schemas.bookshelf import BookshelfVisibility
 
 
 router = APIRouter(prefix="/bookshelf", tags=["bookshelf"])
@@ -38,12 +39,12 @@ def get_bookshelf(current_user: CurrentUser, reading_status: ReadingStatus | Non
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                f"""SELECT {SHELF_COLUMNS} FROM user_book ub
+                f"""SELECT {SHELF_COLUMNS}, ub.is_public FROM user_book ub
                 JOIN books b ON b.book_id = ub.book_id
                 WHERE ub.user_id = %s {where}
                 ORDER BY ub.updated_at DESC, b.title""", params,
             )
-            return [shelf_book(row) for row in cursor.fetchall()]
+            return [shelf_book(row[:13]).model_copy(update={'is_public':row[13]}) for row in cursor.fetchall()]
 
 
 @router.get("/stats", response_model=BookshelfStats)
@@ -80,21 +81,23 @@ def put_bookshelf_book(book_id: int, payload: BookshelfUpsert, current_user: Cur
                 started_on = started_on or (existing[0] if existing else None)
             cursor.execute(
                 """INSERT INTO user_book(user_id, book_id, reading_status, progress_pages,
-                    progress_percent, started_on, completed_on)
-                VALUES(%s,%s,%s,%s,%s,%s,%s)
+                    progress_percent, started_on, completed_on, is_public)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(user_id, book_id) DO UPDATE SET
                     reading_status=EXCLUDED.reading_status, progress_pages=EXCLUDED.progress_pages,
                     progress_percent=EXCLUDED.progress_percent, started_on=EXCLUDED.started_on,
-                    completed_on=EXCLUDED.completed_on, updated_at=CURRENT_TIMESTAMP
+                    completed_on=EXCLUDED.completed_on, updated_at=CURRENT_TIMESTAMP,
+                    is_public=COALESCE(%s,user_book.is_public)
                 RETURNING book_id""",
                 (current_user.user_id, book_id, payload.reading_status, payload.progress_pages,
-                 payload.progress_percent, started_on, completed_on),
+                 payload.progress_percent, started_on, completed_on, payload.is_public is True, payload.is_public),
             )
             cursor.execute(
-                f"""SELECT {SHELF_COLUMNS} FROM user_book ub JOIN books b ON b.book_id=ub.book_id
+                f"""SELECT {SHELF_COLUMNS}, ub.is_public FROM user_book ub JOIN books b ON b.book_id=ub.book_id
                 WHERE ub.user_id=%s AND ub.book_id=%s""", (current_user.user_id, book_id),
             )
-            return shelf_book(cursor.fetchone())
+            row=cursor.fetchone()
+            return shelf_book(row[:13]).model_copy(update={'is_public':row[13]})
 
 
 @router.delete("/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -106,3 +109,13 @@ def remove_bookshelf_book(book_id: int, current_user: CurrentUser):
             if cursor.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Book is not on your bookshelf")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch('/{book_id}/visibility', response_model=BookshelfVisibility)
+def set_bookshelf_visibility(book_id:int,payload:BookshelfVisibility,current_user:CurrentUser):
+    with get_connection() as conn,conn.cursor() as cursor:
+        cursor.execute('UPDATE user_book SET is_public=%s,updated_at=clock_timestamp() WHERE user_id=%s AND book_id=%s RETURNING is_public',
+                       (payload.is_public,current_user.user_id,book_id))
+        row=cursor.fetchone()
+        if row is None: raise HTTPException(404,'Book is not on your bookshelf')
+        return BookshelfVisibility(is_public=row[0])

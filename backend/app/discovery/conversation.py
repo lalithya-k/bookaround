@@ -397,9 +397,10 @@ class ConversationalDiscoveryService:
     def _user_history(user_id):
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute("""SELECT b.title,b.authors,b.subjects,ub.reading_status,ub.rating
-                    FROM user_book ub JOIN books b ON b.book_id=ub.book_id WHERE ub.user_id=%s
-                    ORDER BY ub.rating DESC NULLS LAST,b.title LIMIT 8""", (user_id,))
+                cursor.execute("""SELECT b.title,b.authors,b.subjects,ub.reading_status,r.rating
+                    FROM user_book ub JOIN books b ON b.book_id=ub.book_id
+                    LEFT JOIN book_review r ON r.user_id=ub.user_id AND r.book_id=ub.book_id WHERE ub.user_id=%s
+                    ORDER BY r.rating DESC NULLS LAST,b.title LIMIT 8""", (user_id,))
                 rows = cursor.fetchall()
                 cursor.execute("""SELECT DISTINCT b.title,b.authors,b.subjects,bt.status,NULL::INTEGER
                     FROM borrow_transaction bt JOIN physical_copy pc ON pc.copy_id=bt.copy_id

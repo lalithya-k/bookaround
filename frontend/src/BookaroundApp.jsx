@@ -4,6 +4,7 @@ import { api } from "./api";
 import heroArt from "./assets/hero.png";
 import ReadingCompanion from "./ReadingCompanion";
 import ReadingMemories from "./ReadingMemories";
+import { BookReviews, CommunityHub, PublicReader, ReaderSettings, ShelfVisibility } from './CommunitySocial';
 import {
   Alert, BookCover, Button, EmptyState, Icon, PageHeader, Spinner,
   StatusPill, formatDate, formatFee,
@@ -217,7 +218,8 @@ const navItems = [
   ["/profile", "user", "Profile"],
 ];
 
-function AppShell({ path, user, onLogout, children }) {
+function AppShell({ path: currentPath, user, onLogout, children }) {
+  const path=currentPath.startsWith('/readers/') ? '/community' : currentPath;
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -411,6 +413,7 @@ function HomePage({ token }) {
 function BookDetailsPage({ token, bookId }) {
   const [book, setBook] = useState(null);
   const [copies, setCopies] = useState([]);
+  const [copyError,setCopyError]=useState('');
   const [filters, setFilters] = useState({ distance: "", fee: "" });
   const [request, setRequest] = useState({ copyId: null, start: today(), end: futureDate(7) });
   const [loading, setLoading] = useState(true);
@@ -418,16 +421,19 @@ function BookDetailsPage({ token, bookId }) {
   const [message, setMessage] = useState({ type: "", text: "" });
 
   const load = useCallback(async () => {
-    setLoading(true); setMessage({ type: "", text: "" });
+    setLoading(true); setCopyError(''); setMessage({ type: "", text: "" });
     const query = new URLSearchParams();
     if (filters.distance) query.set("max_distance_km", filters.distance);
     if (filters.fee) query.set("max_fee", filters.fee);
     try {
-      const [bookData, copyData] = await Promise.all([
+      const [bookResult, copyResult] = await Promise.allSettled([
         api(`/books/${bookId}`, { token }),
         api(`/books/${bookId}/copies${query.size ? `?${query}` : ""}`, { token }),
       ]);
-      setBook(bookData); setCopies(copyData);
+      if(bookResult.status==='rejected')throw bookResult.reason;
+      setBook(bookResult.value);
+      if(copyResult.status==='fulfilled')setCopies(copyResult.value);
+      else {setCopies([]);setCopyError(copyResult.reason.message);}
     } catch (caught) { setMessage({ type: "error", text: caught.message }); }
     finally { setLoading(false); }
   }, [bookId, filters.distance, filters.fee, token]);
@@ -450,9 +456,10 @@ function BookDetailsPage({ token, bookId }) {
     <Alert type={message.type}>{message.text}</Alert>
     {book && <div className="book-detail-head"><BookCover title={book.title} coverUrl={book.cover_url} /><div><span className="eyebrow">Book details</span><h1>{book.title}</h1><p className="book-detail-head__author">by {book.authors?.join(", ") || book.author || "Unknown author"}</p><div className="meta-row">{(book.isbn_13 || book.isbn_10 || book.isbn) && <span>ISBN {book.isbn_13 || book.isbn_10 || book.isbn}</span>}{book.publication_year && <span>{book.publication_year}</span>}{book.languages?.length > 0 && <span>{book.languages.join(", ").toUpperCase()}</span>}</div>{book.description && <p className="book-description">{book.description}</p>}{book.subjects?.length > 0 && <div className="subject-list">{book.subjects.slice(0, 8).map((subject) => <span key={subject}>{subject}</span>)}</div>}<ShelfQuickAction token={token} bookId={book.book_id} /></div></div>}
     <div className="section-heading copies-heading"><div><span className="eyebrow">Near you</span><h2>Available copies</h2></div><div className="compact-filters"><label>Within<select value={filters.distance} onChange={(event) => setFilters((f) => ({ ...f, distance: event.target.value }))}><option value="">Any distance</option><option value="2">2 km</option><option value="5">5 km</option><option value="10">10 km</option></select></label><label>Fee<select value={filters.fee} onChange={(event) => setFilters((f) => ({ ...f, fee: event.target.value }))}><option value="">Any fee</option><option value="0">Free only</option><option value="50">Up to ₹50</option><option value="100">Up to ₹100</option></select></label></div></div>
-    {!loading && copies.length === 0 ? <EmptyState icon="pin" title="No available copies nearby" text="Try widening your filters or check back later." /> : <div className="copy-list">{copies.map((copy) => <article className="copy-card" key={copy.copy_id}>
+    {!loading && copyError ? <EmptyState icon="pin" title="Nearby copies unavailable" text={`${copyError}. Book details, shelf actions and reviews are still available.`} action={<a className="button button--ghost" href="#/profile">Check location settings</a>} /> : !loading && copies.length === 0 ? <EmptyState icon="pin" title="No available copies nearby" text="Try widening your filters or check back later." /> : <div className="copy-list">{copies.map((copy) => <article className="copy-card" key={copy.copy_id}>
       <div className="copy-card__icon"><Icon name="book" size={24} /></div><div className="copy-card__main"><StatusPill status={copy.status} /><h3>{copy.condition.replaceAll("_", " ").toLowerCase()}</h3><p><span><Icon name="pin" size={16} /> {copy.pickup_locality || "Public meetup"} · {copy.distance_km} km</span><span><Icon name="clock" size={16} /> Up to {copy.lending_days} days</span></p></div><strong className="copy-card__fee">{formatFee(copy.fee)}</strong><Button onClick={() => setRequest({ copyId: copy.copy_id, start: today(), end: futureDate(Math.min(7, copy.lending_days)) })}>Request</Button>
     </article>)}</div>}
+    {book && <BookReviews key={`${token}-${bookId}`} token={token} bookId={bookId} />}
     {request.copyId && <div className="modal-backdrop" onMouseDown={() => !busy && setRequest((current) => ({ ...current, copyId: null }))}><form className="modal" onSubmit={sendRequest} onMouseDown={(event) => event.stopPropagation()}><span className="eyebrow">Borrow request</span><h2>Choose your reading dates</h2><p>The owner will confirm these exact dates before handover.</p><div className="field-row"><label>Start date<input required type="date" min={today()} value={request.start} onChange={(event) => setRequest((r) => ({ ...r, start: event.target.value }))} /></label><label>End date<input required type="date" min={futureDate(1)} value={request.end} onChange={(event) => setRequest((r) => ({ ...r, end: event.target.value }))} /></label></div><div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setRequest((r) => ({ ...r, copyId: null }))}>Cancel</Button><Button disabled={busy}>{busy ? "Sending…" : "Send request"}</Button></div></form></div>}
   </section>;
 }
@@ -703,10 +710,15 @@ function BookshelfPage({ token }) {
   return <section className="content-section bookshelf-page">
     <PageHeader eyebrow="Your reading life" title="Personal bookshelf" description="Plan what to read, track progress, and keep a lasting reading history." action={<Button variant="ghost" onClick={() => go("/home")}>Add from catalogue</Button>} />
     <div className="bookshelf-memory-link"><a className="button button--ghost" href="#/memories">Reading Memories</a><small>Keep meaningful thoughts from your reading conversations.</small></div>
+    <p className="form-note">Each shelf entry is private unless you make it public. Public entries show only the book and reading status, never progress, dates, conversations or memories. Feed activity sharing is separately controlled in your profile.</p>
     {stats && <div className="reading-stats"><div><strong>{stats.total_books}</strong><span>Total books</span></div><div><strong>{stats.currently_reading}</strong><span>In progress</span></div><div><strong>{stats.read}</strong><span>Books read</span></div><div><strong>{stats.pages_read.toLocaleString()}</strong><span>Pages read</span></div><div><strong>{stats.completed_this_year}</strong><span>Finished this year</span></div></div>}
     <div className="library-tabs" role="tablist">{Object.entries(SHELF_LABELS).map(([value, label]) => <button role="tab" aria-selected={tab === value} className={tab === value ? "is-active" : ""} key={value} onClick={() => setTab(value)}>{label}<span>{books.filter((book) => book.reading_status === value).length}</span></button>)}</div>
     <Alert type={message.type}>{message.text}</Alert>
-{loading ? <Spinner label="Opening your bookshelf…" /> : current.length === 0 ? <EmptyState icon="book" title={`No books in ${SHELF_LABELS[tab]}`} text="Add any catalogue or discovery book—borrowing is optional." action={<Button onClick={() => go("/home")}>Browse catalogue</Button>} /> : <div className="shelf-list">{current.map((book) => <article className="shelf-card" key={book.book_id}><BookCover title={book.title} coverUrl={book.cover_url} compact /><div><span className="eyebrow">{SHELF_LABELS[book.reading_status]}</span><h3>{book.title}</h3><p>{book.authors?.join(", ") || book.author || "Author not listed"}</p>{book.progress_pages != null && <p>{book.progress_pages}{book.page_length ? ` of ${book.page_length}` : ""} pages</p>}{book.progress_percent != null && <p>{book.progress_percent}% complete</p>}<small>{book.started_on ? `Started ${formatDate(book.started_on)}` : "Start date not set"}{book.completed_on ? ` · Finished ${formatDate(book.completed_on)}` : ""}</small></div><div className="shelf-card__actions"><Button variant="ghost" onClick={() => go(`/community/books/${book.book_id}`)}>Reading companion</Button><Button variant="ghost" onClick={() => edit(book)}>Update</Button><Button variant="danger" onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div></article>)}</div>}
+    {loading ? <Spinner label="Opening your bookshelf…" /> : current.length === 0 ? <EmptyState icon="book" title={`No books in ${SHELF_LABELS[tab]}`} text="Add any catalogue or discovery book—borrowing is optional." action={<Button onClick={() => go("/home")}>Browse catalogue</Button>} /> : <div className="shelf-list">{current.map((book) => <article className="shelf-card" key={book.book_id}>
+      <BookCover title={book.title} coverUrl={book.cover_url} compact />
+      <div><span className="eyebrow">{SHELF_LABELS[book.reading_status]}</span><h3>{book.title}</h3><p>{book.authors?.join(", ") || book.author || "Author not listed"}</p>{book.progress_pages != null && <p>{book.progress_pages}{book.page_length ? ` of ${book.page_length}` : ""} pages</p>}{book.progress_percent != null && <p>{book.progress_percent}% complete</p>}<small>{book.started_on ? `Started ${formatDate(book.started_on)}` : "Start date not set"}{book.completed_on ? ` · Finished ${formatDate(book.completed_on)}` : ""}</small></div>
+      <div className="shelf-card__actions"><ShelfVisibility token={token} book={book} onChanged={load} /><Button variant="ghost" onClick={() => go(`/community/books/${book.book_id}`)}>Reading companion</Button><Button variant="ghost" onClick={() => edit(book)}>Update</Button><Button variant="danger" onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div>
+    </article>)}</div>}
     {editing && <div className="modal-backdrop"><form className="modal shelf-editor" onSubmit={save}><span className="eyebrow">Reading record</span><h2>{editing.title}</h2><label>Status<select value={editing.reading_status} onChange={(event) => setEditing((item) => ({ ...item, reading_status: event.target.value, completed_on: event.target.value === "READ" ? item.completed_on : "" }))}>{Object.entries(SHELF_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{editing.reading_status !== "WANT_TO_READ" && <><div className="field-row"><label>Track by<select value={editing.progress_mode} onChange={(event) => setEditing((item) => ({ ...item, progress_mode: event.target.value, progress_value: "" }))}><option value="percent">Percentage</option><option value="pages">Pages</option></select></label><label>{editing.progress_mode === "pages" ? "Current page" : "Percent complete"}<input type="number" min="0" max={editing.progress_mode === "pages" ? editing.page_length || undefined : 100} step={editing.progress_mode === "pages" ? 1 : 0.1} value={editing.progress_value} onChange={(event) => setEditing((item) => ({ ...item, progress_value: event.target.value }))} /></label></div><label>Start date <span>(optional)</span><input type="date" value={editing.started_on || ""} onChange={(event) => setEditing((item) => ({ ...item, started_on: event.target.value }))} /></label></>}{editing.reading_status === "READ" && <label>Completion date <span>(optional)</span><input type="date" min={editing.started_on || undefined} value={editing.completed_on || ""} onChange={(event) => setEditing((item) => ({ ...item, completed_on: event.target.value }))} /></label>}<div className="modal__actions"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button>Save reading record</Button></div></form></div>}
   </section>;
 }
@@ -840,7 +852,7 @@ function ProfilePage({ user, token, onUserUpdated, onLogout }) {
     } catch (error) { setMessage({ type: "error", text: error.message }); }
     finally { setBusy(false); }
   };
-  return <section className="content-section narrow-section"><PageHeader eyebrow="Reader profile" title={user.name} description={`@${user.username}`} /><div className="profile-card"><span className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div><h2>{user.name}</h2><p>{user.email}</p></div><dl><div><dt>Location</dt><dd>{user.location_name || (user.latitude != null ? "Saved location (name unavailable)" : "Not provided")}</dd></div><div><dt>Privacy</dt><dd>Your coordinates are used privately for distance calculations and are never shown in public copy results.</dd></div></dl><Alert type={message.type}>{message.text}</Alert>{editing ? <div className="profile-location-editor"><LocationPicker value={location} onChange={setLocation} /><div className="modal__actions"><Button variant="ghost" onClick={() => { setEditing(false); setLocation(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude } : null); }}>Cancel</Button><Button onClick={save} disabled={busy || !location}>{busy ? "Saving…" : "Save location"}</Button></div></div> : <Button variant="ghost" onClick={() => setEditing(true)}>Update location</Button>}<Alert type="info">Public reading shelves are not implemented yet.</Alert><Button variant="ghost" onClick={onLogout}>Sign out</Button></div></section>;
+  return <section className="content-section narrow-section"><PageHeader eyebrow="Account settings · private" title={user.name} description={`@${user.username}`} /><div className="profile-card"><span className="profile-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div><h2>{user.name}</h2><p>{user.email}</p></div><dl><div><dt>Location</dt><dd>{user.location_name || (user.latitude != null ? "Saved location (name unavailable)" : "Not provided")}</dd></div><div><dt>Privacy</dt><dd>Your coordinates are used privately for distance calculations and are never shown in public copy results.</dd></div></dl><Alert type={message.type}>{message.text}</Alert>{editing ? <div className="profile-location-editor"><LocationPicker value={location} onChange={setLocation} /><div className="modal__actions"><Button variant="ghost" onClick={() => { setEditing(false); setLocation(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude } : null); }}>Cancel</Button><Button onClick={save} disabled={busy || !location}>{busy ? "Saving…" : "Save location"}</Button></div></div> : <Button variant="ghost" onClick={() => setEditing(true)}>Update location</Button>}<Button variant="ghost" onClick={onLogout}>Sign out</Button></div><ReaderSettings token={token} username={user.username} /></section>;
 }
 
 export default function BookaroundApp() {
@@ -854,13 +866,14 @@ export default function BookaroundApp() {
   const authenticate = (token, user) => { setSession({ token, user, loading: false }); go("/home"); };
   const logout = () => { localStorage.removeItem(TOKEN_KEY); setSession({ token: null, user: null, loading: false }); };
   const content = useMemo(() => {
-    if (path.startsWith("/books/")) return <BookDetailsPage token={session.token} bookId={path.split("/")[2]} />;
+    if (path.startsWith("/books/")) return <BookDetailsPage key={`${session.user?.user_id}-${path.split('/')[2]}`} token={session.token} bookId={path.split("/")[2]} />;
     if (path === "/lend") return <LendPage token={session.token} />;
     if (path === "/library") return <LibraryPage token={session.token} />;
     if (path === "/discover") return <DiscoverPage key={session.user?.user_id} token={session.token} userId={session.user?.user_id} />;
     if (path.startsWith("/community/books/")) return <ReadingCompanion key={`${session.user?.user_id}-${path.split("/")[3]}`} token={session.token} bookId={path.split("/")[3]} />;
     if (path.startsWith("/memories")) return <ReadingMemories key={`${session.user?.user_id}-${path}`} token={session.token} initialBookId={new URLSearchParams(path.split('?')[1]).get('book_id') || ''} />;
-    if (path === "/community") return <BookshelfPage key={session.user?.user_id} token={session.token} />;
+    if (path.startsWith('/readers/')) return <PublicReader key={`${session.user?.user_id}-${path}`} token={session.token} username={path.split('/')[2]} />;
+    if (path === "/community") return <CommunityHub key={session.user?.user_id} token={session.token} user={session.user}><BookshelfPage token={session.token} /></CommunityHub>;
     if (path === "/profile") return <ProfilePage user={session.user} token={session.token} onUserUpdated={(user) => setSession((current) => ({ ...current, user }))} onLogout={logout} />;
     return <HomePage token={session.token} />;
   }, [path, session.token, session.user]);

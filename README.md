@@ -178,6 +178,52 @@ The browser smoke uses real Chromium MediaRecorder/WebAudio PCM conversion and H
 
 For a manual check, run backend/frontend, sign in, open a shelf book, record an English or Hindi reflection, edit/use/send it, listen/pause/replay the response and a saved memory, then deny microphone permission and confirm typing still works. HTTPS or localhost is required for microphone access. Autoplay policies, device codecs and language/voice quality vary. Speech failures never disable text chat or memory management. No realtime streaming, continuous listening, cloning, retrieval, new vectors or complex audio infrastructure is implemented.
 
+## Phase 5 community social features
+
+Community retains **My bookshelf** and adds **Community feed**, **Discover readers** and **My reader profile**. “Public” means visible to other signed-in readers, not an unauthenticated internet profile. The private account page remains separate from the public reader profile.
+
+In **Profile**, edit your optional public bio and opt into sharing future public reading activities. Each existing shelf card has **Make public / Make private**; public profiles show only book identity/status and statistics over public entries, not private totals, progress or dates. Existing and new shelf entries are private by default. Activity sharing starts off. Making a shelf entry public does not retroactively publish its history. Only subsequent public status transitions/additions are eligible for the feed, including an opted-in public book's confirmed loan return. Repeated PUTs and progress/date-only changes create no activity.
+
+Book details now provide one independent integer 1–5 rating and optional review (2,000 characters) per reader/book. Save privately by default, or explicitly publish it. Reviews can be edited/deleted and do not require borrowing or shelf membership; shelf removal does not delete them. Public aggregates count only published ratings. Public reviews support idempotent likes and comments (1,000 characters); comment authors can delete their own contributions. User text is rendered as text, not HTML, and public reviews/comments can contain spoilers. Neither private chats nor memories are automatically copied into reviews.
+
+Following/Everyone feeds and public shelves/reviews/comments/connections/directories use bounded keyset pagination (default 20, max 50). Feed cards link to reader profiles and canonical book details. Turning activity sharing off withdraws existing feed history; turning it on does not restore it. Making a shelf entry private withdraws its reading activities; making a review private hides it, its interactions and feed publication. A later explicit review republication can create a new post. Private reviews retain their likes/comments for a possible republication; deleting a review removes its likes/comments/feed publications. Privacy changes affect subsequent reads, not content already viewed/cached by another reader; refresh is manual, not real-time.
+
+Reader recommendations rank overlap with the requesting reader's existing shelf, using only other readers' public books and catalogue subjects. They exclude the reader and already-followed accounts. No shared evidence gives an honest empty state plus username browsing; no locations, LLM calls, embeddings or new recommendation services are used.
+
+### Storage and authenticated API
+
+Apply `014_community_social.sql` and `015_comment_duplicate_key.sql` with the normal migration runner. They extend `users` with bio/activity preferences and existing `user_book` with a visibility flag, and add follows, independent reviews, likes, comments and minimal activity references. Legacy `user_book.rating` values are copied into private `book_review` rows; the original column is retained as a read-only archive, not a second active rating source. Discovery reads the new canonical review ratings. Explicit review deletion also clears any corresponding legacy archived value. The obsolete legacy rating-versus-shelf-status check is removed, without deleting a shelf or rating: readers can rate any catalogue book independently of its shelf status. Comment duplicate checks use a compact database fingerprint so 1,000-character Unicode comments do not exceed B-tree key byte limits. No dependencies or environment secrets are added.
+
+All `/community` endpoints require a bearer token, derive identity on the server and expose allowlisted social fields only:
+
+- `GET/PUT /community/me`: own bio and activity-sharing preferences.
+- `GET /community/readers?q=...` and `GET /community/recommendations`: username directory and shared-book/subject matches.
+- `GET /community/readers/{username}` and `.../books`: public profile, counts/statistics and public-only shelf.
+- `GET .../connections?kind=followers|following`, `PUT/DELETE .../follow`: public connections and idempotent follow/unfollow (self-follow rejected).
+- `GET /community/feed?scope=following|everyone`: eligible public activity. Pass `before_id`/`limit` to paginated endpoints; responses contain `items`, `has_more` and `next_cursor`.
+- `PATCH /bookshelf/{book_id}/visibility` with `{ "is_public": true }`: owner-only visibility update, without overwriting progress. Existing shelf PUT also accepts optional `is_public`; omission preserves an existing entry's visibility.
+- `GET /community/books/{book_id}/reviews` and `.../my-review`: public list/aggregate and independent owner-only draft. `PUT .../review` accepts `rating`, optional `text`, `is_public` and `expected_updated_at` from the last saved review. New duplicates/stale edits receive 409 rather than overwriting; stale editors cannot recreate a deleted review. `DELETE .../review` deletes only the authenticated reader's review.
+- `PUT/DELETE /community/reviews/{review_id}/like`: one like per reader/review. `GET/POST .../comments` uses text plus a client UUID `request_id` for safe retries; repeated identical normalized comments are rejected. `DELETE .../comments/{comment_id}` is author-only, including after the parent becomes private.
+
+Database constraints and transactions enforce uniqueness and ownership-bound mutations. Publication/withdrawal triggers cover all shelf writers and serialize with activity preferences, while feed reads recheck current public flags. Social projections never include emails, precise locations, payments/loans, AI conversations, reading memories, personal reflections or exact reading progress/dates. Profiles/follow connections themselves are community-visible. This MVP has no moderation/report/block workflow, social anti-spam throttling, per-post editor, notifications, clubs or direct messaging; review before opening it to an untrusted public audience.
+
+### Verification and two-reader demo
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q tests/test_social.py tests/test_bookshelf.py tests/test_conversation.py tests/test_migrations.py -W error
+# With a production preview and local Chrome debugging endpoint running:
+$env:BOOKAROUND_BROWSER_URL='http://127.0.0.1:9222'
+$env:BOOKAROUND_APP_URL='http://127.0.0.1:4173'
+# Optional: include existing real P2P and location browser journeys in the isolated DB.
+$env:BOOKAROUND_SOCIAL_LEGACY_UI='1'
+.\.venv\Scripts\python.exe -m app.services.evaluate_social
+```
+
+The evaluator creates a uniquely named PostgreSQL database, migrates a synthetic pre-Phase-5 rating privately, starts a temporary localhost API, and runs two authenticated Chromium tabs against real HTTP/PostgreSQL. It checks profile privacy, follows, cross-reader feed updates, 20-item pagination, ratings/edit/delete, likes/comments ownership, safe text rendering, aggregate privacy, visibility withdrawal, recommendations and 390px layouts. Short-lived synthetic test tokens are passed through process environment and the isolated browser profile, never written to reports. It always stops its temporary API and drops the database; application data is not reused or modified. The optional legacy test adapter redirects only browser-test HTTP to this local fixture API. Geocoding/voice boundaries in those older P2P/location tests remain deterministic; no speech/AI calls are needed. `npm run test:social-ui` is the evaluator's internal browser entry and requires its fixture environment, not a standalone mock test.
+
+Reports/screenshots are in ignored `logs/social-browser-evaluation.json`, `social-profile-mobile.png` and `social-reviews-mobile.png`. For a manual demo, sign in as Alice, opt into sharing and make one shelf book public; change its status. As Bob, find/follow Alice, check Following/Everyone, publish a review, and have Alice like/comment. Edit/delete Bob's review and make Alice's entry private; refresh Bob's feed/profile to confirm withdrawal. Keep another entry private and confirm it never appears. Existing companion, memories and voice remain private and independent.
+
 ## Phase A embeddings
 
 BookAround uses Sarvam Token Factory `embeddinggemma-2` for the semantic foundation. Inputs contain only catalogue title, authors, subjects and available description, prefixed as required by the provider. Vectors are persisted in PostgreSQL with their model/version, input format version, SHA-256 content hash and source metadata timestamp.
