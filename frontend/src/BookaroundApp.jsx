@@ -5,7 +5,6 @@ import { submitOnEnter } from "./forms";
 import heroArt from "./assets/hero.png";
 import ReadingCompanion from "./ReadingCompanion";
 import ReadingMemories from "./ReadingMemories";
-import { HomeReadingMemories } from './ReadingRetention';
 import { BookReviews, CommunityHub, PublicReader, ReaderSettings, ShelfVisibility } from './CommunitySocial';
 import {
   Alert, BookCover, Button, EmptyState, Icon, ModalBackdrop, PageHeader, Spinner,
@@ -440,7 +439,6 @@ function HomePage({ token }) {
       <div><span className="eyebrow eyebrow--light">Read locally · Share freely</span><h1>Your next great read<br />is closer than you think.</h1><p>Browse books shared by readers around you and borrow them directly.</p></div>
       <img src={heroArt} alt="Stacked bookaround books" />
     </section>
-    <HomeReadingMemories token={token} />
     <section className="content-section">
       <div className="section-heading"><div><span className="eyebrow">The community shelf</span><h2>Explore all books</h2></div>
         <div className="catalog-search">

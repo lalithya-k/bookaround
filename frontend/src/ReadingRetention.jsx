@@ -11,6 +11,44 @@ export function takeRevisitDraft(token,bookId) {
   return draft?.token===token && String(draft.bookId)===String(bookId) ? draft.text : '';
 }
 
+export function MemoryCapture({token,bookId,refreshKey=0}) {
+  const [items,setItems]=useState([]);
+  const [captured,setCaptured]=useState(false);
+  const seen=useRef(null);
+  useEffect(()=>{
+    let cancelled=false,timer,attempts=0;
+    const poll=async()=>{
+      try {
+        // Read the checkpoint first: once processing finishes, the next list sees its commit.
+        const books=await api('/reading-memories/books',{token});
+        const page=await api(`/reading-memories?book_id=${bookId}&limit=3`,{token});
+        if(cancelled)return;
+        const ids=page.items.map(item=>item.memory_id);
+        if((seen.current && ids.some(id=>!seen.current.has(id))) || (refreshKey && page.items.some(item=>item.source_exchange_id===refreshKey))){
+          setCaptured(true);window.dispatchEvent(new Event('bookaround-memories-changed'));
+        }
+        seen.current=new Set(ids);setItems(page.items);
+        if(books.some(book=>String(book.book_id)===String(bookId) && book.pending_exchanges>0) && ++attempts<40){
+          timer=setTimeout(poll,1800);
+        }
+      }catch{
+        // Memory failures are independent of the successful conversation; focus/reopen retries.
+        if(!cancelled && ++attempts<40)timer=setTimeout(poll,1800);
+      }
+    };
+    poll();
+    const focus=()=>{clearTimeout(timer);attempts=0;poll();};
+    window.addEventListener('focus',focus);
+    return()=>{cancelled=true;clearTimeout(timer);window.removeEventListener('focus',focus);};
+  },[token,bookId,refreshKey]);
+  if(!items.length)return null;
+  return <aside className="memory-capture" aria-label="Captured reading memories">
+    {captured && <p role="status">Memory captured · Private to you</p>}
+    <details><summary>Recent Reading Memories ({items.length})</summary>{items.map(item=><p key={item.memory_id} dir="auto">{item.text}</p>)}</details>
+    <a className="back-link" href={`#/bookshelf/memories?book_id=${bookId}`}>View, edit or delete memories</a>
+  </aside>;
+}
+
 export function MemorySuggestions({token,bookId='',refreshKey=0,onSaved}) {
   const [items,setItems]=useState([]);
   const [editing,setEditing]=useState(null);

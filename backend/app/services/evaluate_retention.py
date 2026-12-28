@@ -1,7 +1,9 @@
-"""Real local browser/API/DB retention journey with deterministic provider boundaries.
+"""Real local browser/API/DB retention journey; optional live Sarvam chat/extraction.
 
-No application data, provider calls or altered review timestamps. Run with an existing
+No application data or altered review timestamps. Run with an existing
 production preview and media-enabled Chromium debugger; data is disposable.
+Set BOOKAROUND_RETENTION_LIVE=1 for actual Sarvam chat/extraction. STT stays synthetic
+here; evaluate_reading_voice independently checks real Bulbul/Saaras round trips.
 """
 import json
 import os
@@ -36,6 +38,7 @@ class SyntheticSelector:
     def __init__(self,**kwargs):pass
 
     def complete_structured(self,**kwargs):
+        sleep(2)  # Keep extraction pending long enough to exercise navigation-time polling.
         data=json.loads(kwargs['messages'][1]['content'])
         source=data['exchanges'][-1]
         return StructuredCompletion(MemoryExtraction(memories=[ExtractedMemory(source_exchange_id=source['exchange_id'],
@@ -61,8 +64,10 @@ def main():
             bid=cursor.fetchone()[0]
             cursor.execute("INSERT INTO user_book(user_id,book_id,reading_status,progress_percent) VALUES(%s,%s,'CURRENTLY_READING',25)",(uid,bid))
         from app.services import reading_companion,reading_memories
-        reading_companion.SarvamChatService=SyntheticCompanion
-        reading_memories.SarvamChatService=SyntheticSelector
+        live=os.getenv('BOOKAROUND_RETENTION_LIVE')=='1'
+        if not live:
+            reading_companion.SarvamChatService=SyntheticCompanion
+            reading_memories.SarvamChatService=SyntheticSelector
         from app.services.reading_voice import SarvamService
         async def synthetic_transcript(self,audio,**kwargs):
             return {'transcript':'Today the uncertainty feels a little less frightening.','language_code':'en-IN'}
@@ -74,7 +79,7 @@ def main():
         thread=threading.Thread(target=server.run,daemon=True);thread.start();deadline=monotonic()+15
         while not server.started and thread.is_alive() and monotonic()<deadline:sleep(.1)
         if not server.started:raise RuntimeError('Isolated API failed to start')
-        fixture={'api_url':f'http://127.0.0.1:{port}','book_id':bid,'token':create_access_token(uid),'other':create_access_token(other)}
+        fixture={'api_url':f'http://127.0.0.1:{port}','book_id':bid,'token':create_access_token(uid),'other':create_access_token(other),'live':live}
         result=subprocess.run(['node','scripts/retention-ui-smoke.mjs'],cwd=Path(__file__).resolve().parents[3]/'frontend',
             env={**os.environ,'BOOKAROUND_RETENTION_FIXTURE':json.dumps(fixture)},check=False)
         if result.returncode:raise RuntimeError('Retention browser journey failed')

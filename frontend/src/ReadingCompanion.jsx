@@ -6,7 +6,7 @@ import { ReadingPlayback, ReadingRecorder } from "./ReadingVoice";
 import { submitOnEnter } from "./forms";
 import Markdown from 'react-markdown';
 import { ReadingAudioPreference } from './ReadingVoice';
-import { MemorySuggestions, takeRevisitDraft } from './ReadingRetention';
+import { MemoryCapture, MemorySuggestions, takeRevisitDraft } from './ReadingRetention';
 
 export default function ReadingCompanion({ token, bookId }) {
   const [state, setState] = useState(null);
@@ -92,12 +92,12 @@ export default function ReadingCompanion({ token, bookId }) {
   if (!state) return <section className="content-section"><Alert>{error}</Alert><Button onClick={load}>Try again</Button><a className="back-link" href="#/bookshelf">Back to bookshelf</a></section>;
   const status = { READ: "Read", CURRENTLY_READING: "Currently Reading", WANT_TO_READ: "Want to Read" }[state.book.reading_status];
   return <section className="content-section companion-page">
-    <a className="back-link" href="#/bookshelf">← Back to bookshelf</a>
-    <a className="back-link" href={`#/bookshelf/memories?book_id=${bookId}`}>Reading Memories for this book →</a>
+    <nav className="companion-navigation" aria-label="Book reading navigation"><a className="back-link" href="#/bookshelf">← Back to bookshelf</a>
+    <a className="back-link" href={`#/bookshelf/memories?book_id=${bookId}`}>Reading Memories for this book →</a></nav>
     <PageHeader eyebrow="Reading Companion" title={state.book.title} description="A private space to explore ideas and reflect on your reading." action={<Button variant="ghost" disabled={busy || olderBusy || !state.exchanges.length} onClick={() => setResetting(true)}>Reset conversation</Button>} />
     <div className="companion-book"><BookCover title={state.book.title} coverUrl={state.book.cover_url} compact /><div><strong>{state.book.authors?.join(", ") || state.book.author || "Author not listed"}</strong><p>{status}{state.book.progress_pages != null ? ` · Page ${state.book.progress_pages}` : state.book.progress_percent != null ? ` · ${state.book.progress_percent}%` : ""}</p><small>{state.book.reading_status === "READ" ? "Whole-book discussion is available, with uncertainty acknowledged." : "Spoiler precautions are on. Tell the companion what you have already encountered."}</small></div></div>
     <p className="companion-notice">Private to you. The companion can be mistaken and does not have the book text.</p>
-    <details className="companion-notice"><summary>Sources, spoilers and memories</summary><p>{state.source_notice}</p><p>Meaningful moments from your own words may be suggested privately. You choose what to save, edit or dismiss.</p></details>
+    <details className="companion-notice"><summary>Sources, spoilers and memories</summary><p>{state.source_notice}</p><p>Meaningful reflections from your own words are captured automatically and privately. You can view them immediately in Reading Memories, then edit or delete them. Greetings and simple questions are not saved as memories.</p></details>
     <ReadingAudioPreference />
     <label className="voice-auto"><input type="checkbox" checked={autoPlayback} onChange={event=>{setAutoPlayback(event.target.checked);if(!event.target.checked){setAutoSpeakId(null);window.dispatchEvent(new Event('bookaround-stop-audio'));}}} />Automatically listen to new replies (off by default)</label>
     <div className="companion-modes" aria-label="Conversation mode">{['discuss','recall','reflect','revisit'].map(value=><button type="button" aria-pressed={mode===value} disabled={busy} key={value} onClick={()=>setMode(value)}>{value[0].toUpperCase()+value.slice(1)}</button>)}</div>
@@ -112,6 +112,7 @@ export default function ReadingCompanion({ token, bookId }) {
     <Alert>{error}</Alert>
     {error && <Button variant="ghost" disabled={busy} onClick={load}>Reload conversation</Button>}
     <form className="companion-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><label htmlFor="companion-message">Talk about this book</label><textarea id="companion-message" onKeyDown={submitOnEnter} aria-describedby="companion-help" dir="auto" rows="3" maxLength="2000" value={input} onChange={(event) => setInput(event.target.value)} disabled={busy || olderBusy || loading || resetting} placeholder="An idea or character made me think…" /><ReadingRecorder token={token} bookId={bookId} disabled={busy || olderBusy || loading || resetting} onTranscript={text=>{const combined=[input.trim(),text].filter(Boolean).join('\n');if(combined.length>2000){setError('The combined message exceeds 2000 characters. Shorten your typed draft or transcription first.');return false;}setInput(combined);setError('');return true;}} /><div><small id="companion-help">{input.length}/2000 · Enter to send · Shift+Enter for a new line · Saved privately</small><Button disabled={busy || olderBusy || loading || resetting || !input.trim()}>{busy ? "Please wait…" : "Send message"}</Button></div></form>
+    <MemoryCapture token={token} bookId={bookId} refreshKey={state.exchanges.at(-1)?.exchange_id || 0}/>
     <MemorySuggestions token={token} bookId={bookId} refreshKey={state.exchanges.at(-1)?.exchange_id || 0}/>
 {resetting && <ModalBackdrop busy={busy} onClose={() => setResetting(false)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="reset-title"><h2 id="reset-title">Reset this conversation?</h2><p>This deletes the saved messages for this book. Your bookshelf, reading progress and saved Reading Memories stay as they are.</p><Alert>{error}</Alert><div className="modal__actions"><Button variant="ghost" disabled={busy} onClick={() => setResetting(false)}>Keep conversation</Button><Button disabled={busy} onClick={reset}>{busy ? "Resetting…" : "Delete messages"}</Button></div></section></ModalBackdrop>}
   </section>;

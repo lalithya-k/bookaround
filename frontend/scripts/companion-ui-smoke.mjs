@@ -35,6 +35,8 @@ const injected = `(() => {
     if(path.endsWith('/bookshelf'))return json([book]);
     if(path.endsWith('/bookshelf/stats'))return json({total_books:1,want_to_read:0,currently_reading:1,read:0,pages_read:60,completed_this_year:0});
     if(path.endsWith('/reading-memories/suggestions'))return json([]);
+    if(path.endsWith('/reading-memories/books'))return json([]);
+    if(path.endsWith('/reading-memories'))return json({items:[],has_more:false});
     if(path.endsWith('/companion'))return json({book,book_kind:'fiction',revision:saved.revision,exchanges:saved.exchanges,has_more:false,starters:["Help me reflect on a character's choices so far.","What themes could I pay attention to as I read?"],source_notice:'The companion has no book text. Page progress does not establish chapter boundaries; spoiler-free answers cannot be guaranteed.'});
     if(path.endsWith('/companion/messages')){
       const body=JSON.parse(options.body);window.__requests.push(body);
@@ -56,7 +58,7 @@ async function main() {
     await devtools.send("Page.enable"); await devtools.send("Runtime.enable");
     await devtools.send("Page.addScriptToEvaluateOnNewDocument", { source: injected });
     await devtools.send("Page.navigate", { url: `${appUrl}/#/bookshelf` });
-    await waitFor(devtools, "document.body.textContent.includes('My Bookshelf')", "bookshelf");
+    await waitFor(devtools, "[...document.querySelectorAll('[role=tab]')].some(e=>e.textContent==='Currently Reading1')", "loaded bookshelf");
     await click(devtools, "Currently Reading1");
     await waitFor(devtools, "!!document.querySelector('.shelf-card')", "reading shelf");
     await click(devtools, "Reading Companion");

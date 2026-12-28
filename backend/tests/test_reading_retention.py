@@ -16,6 +16,9 @@ def suggested(client):
     uid,headers,bid=setup_shelf(client)
     _,eid=seed_exchange(uid,bid)
     ReadingMemoryService(MemoryChat([candidate(eid)])).extract(uid,bid)
+    # Preserve coverage for pre-fix suggestions without changing existing reader data.
+    with get_connection() as conn,conn.cursor() as cursor:
+        cursor.execute("UPDATE reading_memory SET state='SUGGESTED',next_review_at=NULL")
     memory=client.get('/reading-memories/suggestions',headers=headers).json()[0]
     return uid,headers,bid,memory
 
@@ -41,6 +44,8 @@ def test_suggestion_approval_dismissal_edit_and_immediate_visibility(client):
     assert client.post(base+'/decision',headers=headers,json={'decision':'save','expected_updated_at':changed['updated_at']}).status_code==409
     _,eid=seed_exchange(uid,bid,TAKEAWAY)
     ReadingMemoryService(MemoryChat([candidate(eid,TAKEAWAY,'KEY_TAKEAWAY')])).extract(uid,bid)
+    with get_connection() as conn,conn.cursor() as cursor:
+        cursor.execute("UPDATE reading_memory SET state='SUGGESTED',next_review_at=NULL WHERE source_exchange_id=%s",(eid,))
     second=client.get('/reading-memories/suggestions',headers=headers).json()[0]
     assert client.post(f"/reading-memories/{second['memory_id']}/decision",headers=headers,json={'decision':'dismiss','expected_updated_at':second['updated_at']}).status_code==200
     _,repeat=seed_exchange(uid,bid,TAKEAWAY)

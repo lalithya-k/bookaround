@@ -36,6 +36,8 @@ npm run test:reading-voice-ui
 
 These tests mock HTTP boundaries; voice still uses real browser media conversion/playback. Run `python -m app.services.evaluate_social` from `backend` with `BOOKAROUND_SOCIAL_LEGACY_UI=1` for real multi-user API/PostgreSQL, P2P and location browser checks against disposable data. `test:social-ui` is its internal entrypoint and requires the evaluator fixture, not the application database.
 
+Reading Memories is under My Bookshelf, including each companion's book-specific link; Overview no longer embeds it. Validated reflections save automatically, with a capture confirmation and recent excerpts. Existing suggestions retain their approval controls. Run `python -m app.services.evaluate_retention` from `backend` for real API/PostgreSQL/browser coverage; set `BOOKAROUND_RETENTION_LIVE=1` to also use actual Sarvam chat/extraction. That browser evaluator keeps revisit transcription synthetic; the separate `evaluate_reading_voice` performs real Bulbul/Saaras round trips. Reports/screenshots stay in ignored `logs/` and no application data is reused.
+
 Discover/companion: Enter submits, Shift+Enter adds a newline; IME composition never submits early. Review/comment/memory editors remain multiline. Search normalization belongs to the backend; original voice transcripts and conversation text remain available for review. API 401/session changes clear private UI; temporary API restoration failures offer retry. Sign-in sessions remain in local storage, so separate test readers need separate browser storage contexts.
 
 See [Phase 6 audit](../PHASE6_AUDIT.md) for findings, actual verification and the release rehearsal. No production deployment is implied by a successful build.

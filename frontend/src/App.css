@@ -403,6 +403,10 @@ fieldset { border: 0; margin: 0; padding: 0; }
 @media (max-width: 390px) { .book-grid { grid-template-columns: 1fr; }.book-cover { height: 160px; } }
 
 .companion-page { max-width: 1050px; }
+.companion-navigation { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; margin-bottom: 24px; }
+.companion-navigation .back-link { display: block; margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.memory-capture { margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.memory-capture p { line-height: 1.6; overflow-wrap: anywhere; }
 .bookshelf-memory-link { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; }.bookshelf-memory-link small { color: var(--muted); }
 .memories-page { max-width: 1180px; }.memory-privacy { color: var(--muted); line-height: 1.6; font-size: .85rem; }.memory-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 24px 0 10px; }.memory-toolbar label { display: grid; gap: 7px; font-size: .8rem; font-weight: 700; flex: 1; min-width: 190px; }.memory-toolbar select { width: 100%; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }.memory-hint { color: var(--muted); }
 .remember-section { margin: 28px 0; padding: 22px; border: 1px solid #d8cadc; border-radius: 14px; background: #f4edf5; }.remember-section h2 { margin-top: 6px; font-family: Georgia, serif; }.remember-section > p { color: var(--muted); font-size: .85rem; line-height: 1.6; }

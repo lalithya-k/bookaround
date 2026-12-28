@@ -59,10 +59,12 @@ def test_memory_persistence_source_edit_delete_and_privacy(client):
     assert result.saved_count==1 and result.provider_calls==1
     assert ReadingMemoryService(chat).extract(uid,bid).status=='up_to_date'
     assert len(chat.calls)==1
-    assert client.get('/reading-memories',headers=headers).json()['items']==[]
+    assert result.suggested_count==0
     approve_suggestions(client,headers)
     page=client.get('/reading-memories',headers=headers).json()
     item=page['items'][0]
+    assert item['state']=='SAVED' and item['next_review_at']
+    assert client.get('/reading-memories/remember',headers=headers).json()==[]
     assert item['text']==REFLECTION and item['source_excerpt']==REFLECTION
     assert item['source_conversation_id']==conv and item['source_exchange_id']==eid
     assert client.get('/reading-memories').status_code==401

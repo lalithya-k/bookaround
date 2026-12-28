@@ -204,13 +204,21 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 ### Natural retention refinement (approved 2026-12-27)
 - [x] Reuse bookshelf, structured Sarvam 105B, existing extraction checkpoints and backend-only voice services.
 - [x] Add optional Discuss/Recall/Reflect/Revisit modes, concise grounded prompting, bounded approved-memory context and safe Markdown.
-- [x] Add reader-approved editable/dismissible memory suggestions; preserve existing saved memories and original sources; make approved saves immediately visible.
+- [x] Add reader-approved editable/dismissible memory suggestions (historical; new captures automatically save under the 2026-12-29 pre-deployment fix); preserve existing saved memories and original sources.
 - [x] Add migration 016 for lifecycle, next review/stage/count and reveal/completion sessions. Use 1/3/7/14/30-day intervals, explicit due completion, idempotent/concurrent safety and non-advancing manual revisits.
 - [x] Integrate recall-first text/voice/reveal/complete/continue UI, Home due/upcoming states and shared listening preference without changing navigation.
 - [x] Verify official language identification/Mayura/Bulbul contracts; translate before synthesis, bypass same-language translation, cache all relevant parameters and record usage/costs/failures.
 - [x] Add deterministic migration/privacy/mode/schedule/translation tests and real API/PostgreSQL browser retention coverage; run existing P2P/social/discovery regressions and live fiction/nonfiction/audio evaluations.
 - [x] Finish final verification record: 136 backend tests, 45 focused reading tests, lint/build/audit, production retention/media and existing social/P2P/discovery journeys. See PROGRESS.md section 24.
-- [x] User review approved; owner explicitly requested committing the verified changes and pushing to main.
+- [x] Historical retention review approved; owner explicitly requested committing that prior refinement and pushing to main. The current pre-deployment task authorizes a local commit only.
+
+### Critical pre-deployment reading fixes (approved 2026-12-29)
+
+- [x] Trace extraction, checkpoints, candidate state, list filtering and frontend polling; automatically save exact validated reader reflections and keep scheduled resurfacing separate.
+- [x] Use latest reader context, persisted bounded history and own-book saved memories in every mode; retain multilingual/spoiler/privacy rules.
+- [x] Show capture confirmation and recent memories, fix responsive companion navigation, remove the full Overview memory section and explain automatic capture in empty states.
+- [x] Verify real Sarvam conversations/extraction, persistence/reopen, trivial turns, deduplication/isolation, existing speech, backend tests, frontend lint/build and targeted production browser regressions; record evidence in PROGRESS.md section 25 (144 backend tests).
+- [x] Update documentation, review the focused diff and commit locally without pushing. No schema migration, new dependency or new AI pipeline.
 
 - [ ] Run full two-user journey across all pillars, including authentication, payments and AI failures.
 - [ ] Check responsive layout, navigation, loading/empty/error/success states, accessibility basics and consistent styling.

@@ -109,7 +109,7 @@ The browser smoke expects a Chromium debugging endpoint at `127.0.0.1:9222` and 
 
 Open **My Bookshelf → Currently Reading (or another shelf) → Reading companion**. Each book has a private conversation that resumes after navigation or refresh. Suggested prompts adapt to inferred fiction/nonfiction metadata. Readers can discuss characters, themes, arguments, general recaps, applications and personal interpretations, including in Hindi or Telugu, without providing notes. Reflections encourage recall conversationally; there are no quizzes or grades.
 
-The companion reuses the existing `SarvamChatService`, `SARVAM_API_KEY` and `sarvam-105b`. It sends bounded catalogue metadata, current status/progress, the latest six saved exchanges and the new message. No name, email, coordinates or other books' chats are included. It has no external retrieval, full text or chapter mapping; confident general model knowledge can still be wrong. For unfinished books, replies avoid unsupplied plot events and decline precise chapter recaps rather than mapping page/percentage to a story event. Spoiler precautions are best effort, not a guarantee.
+The companion reuses the existing `SarvamChatService`, `SARVAM_API_KEY` and `sarvam-105b`. Every mode sends bounded catalogue metadata, current status/progress, up to three saved own-book reflections, the latest six saved exchanges and the new message. Explicit feelings in the latest reader message override earlier assistant uncertainty; uncertain book knowledge is distinct from the reader's stated experience. No name, email, coordinates or other books' chats are included. It has no external retrieval, full text or chapter mapping; confident general model knowledge can still be wrong. For unfinished books, replies avoid unsupplied plot events and decline precise chapter recaps rather than mapping page/percentage to a story event. Spoiler precautions are best effort, not a guarantee.
 
 Apply additive migration `011_reading_companion.sql` through the normal runner. Authenticated endpoints are:
 
@@ -133,22 +133,22 @@ Browser tests use `BOOKAROUND_BROWSER_URL` (default `http://127.0.0.1:9222`) and
 
 ## Phase 3 reading memories
 
-Open **My Bookshelf → Reading Memories**, or the book-specific link in the companion. Meaningful exchanges are processed after the companion response and appear as **A moment worth remembering.** suggestions. Choose **Save memory**, **Edit suggestion**, or **Dismiss**; only approved suggestions become saved memories and appear immediately. Existing saved memories are preserved. To recover pending work, choose a book and **Find meaningful moments**. The companion briefly polls for background results; memory lists also reload on focus/save rather than requiring manual refresh.
+Open **My Bookshelf → Reading Memories**, or the book-specific link in the companion. Meaningful reader reflections are automatically captured after the companion response and appear immediately, with **Memory captured · Private to you** confirmation and recent excerpts in the companion. No manual save or scheduled-revisit wait is required. You can edit/delete captured memories. Existing saved memories and older suggestions are preserved; older suggestions retain Save/Edit/Dismiss. To recover pending work, choose a book and **Find meaningful moments**. The companion and memory list poll pending extraction for up to about 72 seconds and reload on focus; a provider failure has a five-minute retry cooldown. Overview/Home no longer embeds Reading Memories.
 
 The existing Sarvam 105B client selects up to four exact reader excerpts from a batch of up to eight new exchanges. Structured output supplies the source exchange ID, category and excerpt; the server verifies that the excerpt actually occurs in the reader's message. Short messages up to 800 characters must be preserved whole when selected so negation and attribution are retained. Assistant replies provide limited unverified context, never source evidence. Saved memories represent the reader's own recollections and interpretations, not verified book facts.
 
 Categories are Personal reflection, Key takeaway, Character or story memory, and Interesting idea. All memories are private and stored as reusable Unicode plain `text`, with original `source_excerpt`, user/book IDs, source conversation/exchange and timestamps. Reader edits retain the original source. This format can feed future Bulbul playback without schema changes; extraction consumes persisted exchanges and is independent of text versus future voice input. No Saaras or Bulbul calls are made in this phase.
 
-Migration `012_reading_memories.sql` adds memory and checkpoint tables. The pipeline skips short/trivial inputs and obvious duplicates without an LLM call. Unicode normalization, exact hashes, overlap and sequence similarity suppress duplicates within each user's book, with checks for changed negation/quantities. Successful and no-memory batches advance the checkpoint. A 90-second lease prevents concurrent extraction; provider failure leaves the cursor unchanged and sets a five-minute cooldown. Background tasks are best effort; unprocessed exchanges remain in PostgreSQL and can resume on a later companion message or the explicit recovery action. One run handles at most eight exchanges; repeat the action if more remain. Model context includes at most 40 prior memories for deduplication, while server checks consider all saved memories for that book.
+Migration `012_reading_memories.sql` adds memory and checkpoint tables. The pipeline skips very short inputs and obvious duplicates without an LLM call; the model rejects generic praise, greetings and unrelated requests that pass the inexpensive length gate. Unicode normalization, exact hashes, overlap and sequence similarity suppress duplicates within each user's book, with checks for changed negation/quantities. Successful and no-memory batches advance the checkpoint. A 90-second lease prevents concurrent extraction; provider failure leaves the cursor unchanged and sets a five-minute cooldown. Background tasks are best effort; unprocessed exchanges remain in PostgreSQL and can resume on a later companion message or the explicit recovery action. A background trigger drains up to four batches of eight exchanges; the explicit recovery action handles one batch. Model context includes at most 40 prior memories for deduplication, while server checks consider all saved memories for that book. The pre-deployment fixes require no additional migration or changes to existing memory states.
 
 Authenticated endpoints:
 
 - `GET /reading-memories?book_id=...&before_id=...&limit=20`: paginated private memories.
 - `GET /reading-memories/books`: the reader's books, memory counts and pending exchange counts.
-- `GET /reading-memories/remember?book_id=...`: up to three approved memories with `next_review_at` due; reads never advance schedules.
+- `GET /reading-memories/remember?book_id=...`: up to three saved memories with `next_review_at` due; reads never advance schedules. The normal list has no due-date filter.
 - `GET /reading-memories/suggestions?book_id=...`: bounded private candidates awaiting approval.
-- `POST /reading-memories/{id}/decision`: `{ "decision": "save", "expected_updated_at": "..." }` (or `dismiss`). Edited candidates keep the original excerpt; stale decisions return 409. Extraction's `suggested_count` counts candidates; legacy `saved_count` remains a compatibility alias for persisted candidates, **not reader approval**.
-- `GET /reading-memories/review-summary`: private Home due count, next date and one available memory.
+- `POST /reading-memories/{id}/decision`: `{ "decision": "save", "expected_updated_at": "..." }` (or `dismiss`) for legacy suggestions. Edited candidates keep the original excerpt; stale decisions return 409. New extraction reports actual automatically saved memories in `saved_count`; `suggested_count` remains zero for new captures.
+- `GET /reading-memories/review-summary`: retained private due-count/next-date API; Overview no longer renders the full memory section.
 - `POST /reading-memories/extract` with `{ "book_id": 47 }`: recover one pending batch independently of the conversation request.
 - `PATCH /reading-memories/{id}` with `text`, `category`, and `expected_updated_at`: edit with concurrent-change and duplicate protection.
 - `DELETE /reading-memories/{id}`: remove a memory.
@@ -169,7 +169,7 @@ cd ..\frontend
 npm run test:memories-ui
 ```
 
-The evaluation report stays in ignored `logs/memory-evaluation.json`. It now measures suggested candidates, not automatic saves. Category distinctions are subjective and lexical deduplication can miss paraphrases across languages or suppress closely overlapping ideas. A 50-character/six-word-like-token prefilter can miss very short meaningful reactions. Small evaluations do not establish general accuracy. Memories can include plot details the reader already mentioned. There are no quizzes, flashcards, answer evaluation, complex scheduling, notifications or additional vectors.
+The evaluation report stays in ignored `logs/memory-evaluation.json` and measures automatic saves. Category distinctions are subjective and lexical deduplication can miss paraphrases across languages or suppress closely overlapping ideas. The prefilter admits reflections of at least 20 characters and four word-like tokens (or eight CJK characters); shorter meaningful reactions can still be missed. Small evaluations do not establish general accuracy. Memories can include plot details the reader already mentioned. There are no quizzes, flashcards, answer evaluation, complex scheduling, notifications or additional vectors.
 
 ## Phase 4 voice-based reading companion
 
@@ -223,7 +223,7 @@ For a manual check, run backend/frontend, sign in, open a shelf book, record an 
 
 Apply `016_reading_retention.sql` through `python -m app.migrations`. It adds suggestion lifecycle, `next_review_at`, `review_count`, `review_stage`, private revisit sessions and persisted conversation mode; it reuses `last_revisited_at` as the last explicitly completed revisit. Existing memories remain saved, text/provenance unchanged, initialized to one day after their last revisit or creation. Older memories may therefore already be due. No application records or timestamps need demo edits.
 
-Discuss is the free-form default; Recall gently invites what the reader remembers, Reflect explores personal meaning, and Revisit can use up to three approved memories from the same private book. Messages accept optional `mode=discuss|recall|reflect|revisit`; existing clients default to Discuss. UUID retry identity includes mode. Current progress and unfinished-book safeguards still override old conversation/memory context. Replies favor 40–100 words, not a hard word cap. Markdown uses `react-markdown` with raw HTML skipped, a small element allowlist, no images, and HTTP(S)-only links. No model-supplied HTML is executed. The Vite 8 security patch is included; no new backend/provider SDK is needed.
+Discuss is the free-form default; Recall gently invites what the reader remembers, Reflect explores personal meaning, and Revisit returns to earlier reflections. Every mode can use up to three saved memories from the same private book. Messages accept optional `mode=discuss|recall|reflect|revisit`; existing clients default to Discuss. UUID retry identity includes mode. Current progress and unfinished-book safeguards still override old conversation/memory context. Replies favor 40–100 words, not a hard word cap. Markdown uses `react-markdown` with raw HTML skipped, a small element allowlist, no images, and HTTP(S)-only links. No model-supplied HTML is executed. The Vite 8 security patch is included; no new backend/provider SDK is needed.
 
 New saves are due after **1 day**; explicit due scheduled completions then schedule **3, 7, 14, and 30 days**, with 30 repeated thereafter. Dates are calculated from completion, not calendar reminders. Revisit now works immediately, even when due, and does not change the stage/count/next date. Only explicit completion updates the last-visited timestamp. A captured due-date snapshot plus row locking makes repeated/concurrent completions safe. There is no background scheduler, correctness grading, flashcard or push notification.
 
@@ -231,12 +231,12 @@ Complete demo, without waiting or changing timestamps:
 
 1. Sign in, add a catalogue book to **My Bookshelf**, set **Currently Reading**, and optionally update progress. Open **Reading Companion**.
 2. Leave Discuss selected or choose **Reflect**. Send your own substantive reflection, for example: “The uncertainty in this story reminds me of choosing a new job. I keep thinking about how hard it is to move forward without knowing whether a choice will work out.” Text or reviewed microphone input uses the same pipeline.
-3. After the saved reply, wait briefly for **A moment worth remembering.** Choose **Edit suggestion** if desired, then **Save memory**. Nothing is published. If no moment is selected, continue naturally; selection is best effort, not a promise on every turn. **Find meaningful moments** recovers pending batches after transient failures (five-minute provider-failure cooldown).
-4. Open the book's **Reading Memories** link. The approved memory is visible immediately under **Your Reading Memories** with its first upcoming date. Try editing or listening. Choose the single **Listen in** language preference: English, Hindi or Telugu. Select **Listen**, pause/stop/replay; changing target language prepares translated audio instead of reusing English.
+3. After the saved reply, wait briefly for **Memory captured · Private to you** and expand **Recent Reading Memories** to see your words. Nothing is published. No Save action is needed. If no moment is selected, continue naturally; selection is best effort, not a promise on every turn. **Find meaningful moments** recovers pending batches after transient failures (five-minute provider-failure cooldown).
+4. Open the book's **Reading Memories** link. The automatically captured memory is visible immediately under **Your Reading Memories** with its first upcoming date. Try editing or listening. Choose the single **Listen in** language preference: English, Hindi or Telugu. Select **Listen**, pause/stop/replay; changing target language prepares translated audio instead of reusing English.
 5. Select **Revisit now**. Only the book and reflection prompt appear in the dialog. Type a response, or record/review/use a transcript, or choose **Reveal original reflection** without answering. There is no evaluation. Reveal shows your saved reflection; edited memories retain their original source words in a disclosure.
 6. Select **Complete revisit**. The UI confirms that the scheduled date is unchanged for this immediate manual revisit. Then **Continue in Reading Companion** transfers the saved reflection and optional response into an editable, unsent Revisit-mode draft. Explicitly send it if you want it persisted; leaving/reloading the draft does not save it. A book removed from the shelf must be added back before continuing its companion; memory revisit/recording/playback still work independently.
-7. Return **Home**. Before anything is due, it shows the next date and **Revisit now** for an existing memory. When genuinely due, Home/Remember This? offers **Start scheduled revisit**; reveal and explicit completion advance once to the next interval. Do not change timestamps to simulate this—automated tests use an injected clock to verify all stages. You can rehearse the entire recall/reveal/complete/continue experience today using Revisit now.
-8. Optionally dismiss another suggestion, delete a saved memory, and sign in as another reader to confirm private content is absent. Existing social visibility preferences never publish conversations or memories.
+7. Stay in **My Bookshelf → Reading Memories**. When genuinely due, Remember This? offers **Start scheduled revisit**; reveal and explicit completion advance once to the next interval. Do not change timestamps to simulate this—automated tests use an injected clock to verify all stages. You can rehearse the entire recall/reveal/complete/continue experience today using Revisit now. Overview/Home has no full memory section.
+8. Optionally delete a captured memory, repeat the same reflection to check deduplication, send a greeting, and sign in as another reader to confirm private content is absent. Existing social visibility preferences never publish conversations or memories.
 
 Production browser regression with real local API/PostgreSQL and deterministic provider boundaries (creates/drops a separate database, no changed review timestamps):
 
@@ -245,6 +245,12 @@ cd backend
 $env:BOOKAROUND_APP_URL='http://127.0.0.1:4173'
 $env:BOOKAROUND_BROWSER_URL='http://127.0.0.1:9222'
 .\.venv\Scripts\python.exe -m app.services.evaluate_retention
+# Actual Sarvam chat/extraction through the production browser (synthetic revisit STT):
+$env:BOOKAROUND_RETENTION_LIVE='1'
+.\.venv\Scripts\python.exe -m app.services.evaluate_retention
+Remove-Item Env:BOOKAROUND_RETENTION_LIVE
+# Actual Sarvam context -> automatic extraction -> persisted API visibility, UUID retries/isolation:
+.\.venv\Scripts\python.exe -m app.services.evaluate_predeployment
 .\.venv\Scripts\python.exe -m pytest -q -W error
 cd ..\frontend
 npm run lint
@@ -252,7 +258,7 @@ npm run build
 npm audit
 ```
 
-Review before committing/pushing. See PROGRESS.md section 24 for measured quality, latency/cost and verification limits. Real provider interpretation, book facts, source-language detection and translation are fallible: unsupported/misidentified languages fail where detectable, but the app cannot certify every spoken word. Confirm actual physical-speaker English/Hindi/Telugu quality using the generated synthetic WAVs before a public demo.
+See PROGRESS.md sections 24–25 for measured quality, latency/cost and verification limits. The pre-deployment task authorizes a local commit only; do not push or deploy without separate authorization. Real provider interpretation, book facts, source-language detection and translation are fallible: unsupported/misidentified languages fail where detectable, but the app cannot certify every spoken word. A conservative guard removes the observed English numeric-progress plot-guess pattern, not every possible spoiler or factual error. Confirm actual physical-speaker English/Hindi/Telugu quality using the generated synthetic WAVs before a public demo.
 
 ## Phase 5 community social features
 

@@ -39,7 +39,7 @@ class ExtractRequest(BaseModel):
 
 class ExtractionResult(BaseModel):
     status: Literal['processed','skipped','up_to_date','busy','retry_later','failed']
-    saved_count: int = Field(default=0,description='Legacy persisted-candidate count, not reader-approved saves')
+    saved_count: int = Field(default=0,description='New validated memories saved and immediately available')
     suggested_count: int = 0
     rejected_count: int = 0
     provider_calls: int = 0
