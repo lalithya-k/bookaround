@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
+
 def get_connection(*, dbname: str | None = None, autocommit: bool = False):
     return psycopg.connect(
         host=os.getenv("DB_HOST"),
