@@ -4,11 +4,12 @@ import { api } from "./api";
 import { Alert, Button, EmptyState, ModalBackdrop, PageHeader, Spinner, formatDate } from "./components";
 import { ReadingPlayback, ReadingAudioPreference } from "./ReadingVoice";
 import { MemoryRevisit, MemorySuggestions } from './ReadingRetention';
+import {useViewState} from './viewState';
 
 const CATEGORIES = { PERSONAL_REFLECTION: "Personal reflection", KEY_TAKEAWAY: "Key takeaway", STORY_MEMORY: "Character or story memory", INTERESTING_IDEA: "Interesting idea" };
 
 export default function ReadingMemories({ token, initialBookId = "" }) {
-  const [bookId, setBookId] = useState(String(initialBookId));
+  const [bookId, setBookId] = useViewState(`memory-filter:${initialBookId||'all'}`,String(initialBookId));
   const [books, setBooks] = useState([]);
   const [items, setItems] = useState([]);
   const [remember, setRemember] = useState([]);

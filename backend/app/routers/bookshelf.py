@@ -30,6 +30,7 @@ def validate_pages(cursor, book_id: int, progress_pages: int | None):
         raise HTTPException(status_code=404, detail="Book not found")
     if progress_pages is not None and book[0] is not None and progress_pages > book[0]:
         raise HTTPException(status_code=422, detail=f"Progress cannot exceed {book[0]} pages")
+    return book[0]
 
 
 @router.get("", response_model=list[BookshelfBook])
@@ -57,7 +58,7 @@ def get_bookshelf_stats(current_user: CurrentUser):
                 COUNT(*) FILTER (WHERE ub.reading_status = 'CURRENTLY_READING'),
                 COUNT(*) FILTER (WHERE ub.reading_status = 'READ'),
                 COALESCE(SUM(CASE WHEN ub.reading_status = 'READ' THEN COALESCE(b.page_length, ub.progress_pages, 0)
-                    ELSE COALESCE(ub.progress_pages, 0) END), 0),
+                    ELSE COALESCE(ub.progress_pages, ROUND(b.page_length*ub.progress_percent/100)::integer, 0) END), 0),
                 COUNT(*) FILTER (WHERE ub.reading_status = 'READ'
                     AND EXTRACT(YEAR FROM ub.completed_on) = EXTRACT(YEAR FROM CURRENT_DATE))
                 FROM user_book ub JOIN books b ON b.book_id = ub.book_id WHERE ub.user_id = %s""",
@@ -72,13 +73,28 @@ def get_bookshelf_stats(current_user: CurrentUser):
 def put_bookshelf_book(book_id: int, payload: BookshelfUpsert, current_user: CurrentUser):
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            validate_pages(cursor, book_id, payload.progress_pages)
-            started_on = payload.started_on
-            completed_on = payload.completed_on
-            if payload.reading_status == "CURRENTLY_READING":
-                cursor.execute("SELECT started_on FROM user_book WHERE user_id=%s AND book_id=%s", (current_user.user_id, book_id))
-                existing = cursor.fetchone()
-                started_on = started_on or (existing[0] if existing else None)
+            total=validate_pages(cursor, book_id, payload.progress_pages)
+            cursor.execute('''SELECT reading_status,progress_pages,progress_percent,started_on,completed_on
+                FROM user_book WHERE user_id=%s AND book_id=%s FOR UPDATE''',(current_user.user_id,book_id))
+            existing=cursor.fetchone()
+            fields=payload.model_fields_set
+            pages,percent=payload.progress_pages,payload.progress_percent
+            explicit_progress=bool(fields & {'progress_pages','progress_percent'})
+            if not explicit_progress and existing:
+                pages,percent=existing[1:3]
+            started_on=payload.started_on if 'started_on' in fields else (existing[3] if existing else None)
+            completed_on=payload.completed_on if 'completed_on' in fields else (existing[4] if existing else None)
+            if payload.reading_status=='WANT_TO_READ':
+                pages=percent=started_on=completed_on=None
+            elif payload.reading_status=='READ':
+                if explicit_progress and ((percent is not None and percent!=100) or (pages is not None and total and pages!=total)):
+                    raise HTTPException(422,'Read books must have complete progress. Use Currently Reading for partial progress.')
+                if not explicit_progress and (not existing or existing[0]!='READ'):
+                    pages,percent=(total,None) if total else (None,100)
+            else:
+                completed_on=None
+            if started_on and completed_on and completed_on<started_on:
+                raise HTTPException(422,'Completion date cannot be before start date')
             cursor.execute(
                 """INSERT INTO user_book(user_id, book_id, reading_status, progress_pages,
                     progress_percent, started_on, completed_on, is_public)
@@ -89,8 +105,8 @@ def put_bookshelf_book(book_id: int, payload: BookshelfUpsert, current_user: Cur
                     completed_on=EXCLUDED.completed_on, updated_at=CURRENT_TIMESTAMP,
                     is_public=COALESCE(%s,user_book.is_public)
                 RETURNING book_id""",
-                (current_user.user_id, book_id, payload.reading_status, payload.progress_pages,
-                 payload.progress_percent, started_on, completed_on, payload.is_public is True, payload.is_public),
+                (current_user.user_id, book_id, payload.reading_status, pages,
+                 percent, started_on, completed_on, payload.is_public is True, payload.is_public),
             )
             cursor.execute(
                 f"""SELECT {SHELF_COLUMNS}, ub.is_public FROM user_book ub JOIN books b ON b.book_id=ub.book_id

@@ -7,6 +7,10 @@ import ReadingCompanion from "./ReadingCompanion";
 import ReadingMemories from "./ReadingMemories";
 import AvailableBooks from './CatalogueBrowse';
 import { automaticLocationKey, refreshAutomaticLocation, saveLocationMode } from './locationRefresh';
+import { ViewStateProvider, useScrollRestoration, useViewState } from './viewState';
+import { changeProgressMode, progressDraft, progressPercent } from './shelfProgress';
+import ShelfQuickAction, { ShelfActionsProvider } from './ShelfActions';
+import {authErrors} from './authValidation';
 import { BookReviews, CommunityHub, PublicReader, ReaderSettings, ShelfVisibility } from './CommunitySocial';
 import {
   Alert, BookCover, Button, EmptyState, Icon, ModalBackdrop, PageHeader, Spinner,
@@ -75,7 +79,7 @@ function useRoute() {
   return path;
 }
 
-function LocationPicker({ value, onChange }) {
+function LocationPicker({ value, onChange, required=true }) {
   const [query, setQuery] = useState(value?.name || "");
   const [results, setResults] = useState([]);
   const [status, setStatus] = useState("");
@@ -141,7 +145,7 @@ function LocationPicker({ value, onChange }) {
 
   return <div className="location-picker">
     <label>Locality, city or PIN code
-      <div className="location-search"><input required value={query} onChange={(event) => { setQuery(event.target.value); onChange(null); }} placeholder="Start typing, for example Indiranagar" autoComplete="off" />{loading && <span className="spinner spinner--small" />}</div>
+      <div className="location-search"><input required={required} value={query} onChange={(event) => { setQuery(event.target.value); onChange(null); }} placeholder="Start typing, for example Indiranagar" autoComplete="off" />{loading && <span className="spinner spinner--small" />}</div>
     </label>
     {results.length > 0 && <div className="location-results" aria-label="Location suggestions">{results.map((location) => <button type="button" key={`${location.latitude}-${location.longitude}`} onClick={() => choose(location)}><Icon name="pin" size={16} /><span>{location.name}</span></button>)}</div>}
     <button type="button" className="text-button" onClick={locate} disabled={loading}><Icon name="pin" size={16} /> Use my current location</button>
@@ -151,31 +155,37 @@ function LocationPicker({ value, onChange }) {
   </div>;
 }
 
+function AuthField({label,field,error,hint,...props}) {
+  return <label htmlFor={`auth-${field}`}>{label}<input id={`auth-${field}`} aria-invalid={!!error} aria-describedby={[hint?`${field}-help`:'',error?`${field}-error`:''].filter(Boolean).join(' ')||undefined} {...props}/>{hint&&<small id={`${field}-help`}>{hint}</small>}{error&&<small className="field-error" id={`${field}-error`} role="alert">{error}</small>}</label>;
+}
+
 function AuthPage({ onAuthenticated }) {
   const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors,setFieldErrors]=useState({});
   const [form, setForm] = useState({
     name: "", username: "", email: "", password: "", location: null,
   });
 
-  const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+  const update = (field) => (event) => {setForm((current) => ({ ...current, [field]: event.target.value }));setFieldErrors(current=>({...current,[field]:''}));};
 
   const submit = async (event) => {
     event.preventDefault();
     if (busy) return;
+    const errors=authErrors(form,mode);setFieldErrors(errors);
+    if(Object.keys(errors).length){document.getElementById(`auth-${Object.keys(errors)[0]}`)?.focus();return;}
     setBusy(true);
     setError("");
     try {
       if (mode === "register") {
-        if (!form.location) throw new Error("Select a location from the suggestions or use your current location.");
         await api("/users", {
           method: "POST",
           body: {
-            name: form.name.trim(), username: form.username.trim().toLowerCase(),
+            name: form.name.trim(), username: form.username.trim(),
             email: form.email.trim(), password: form.password,
-            latitude: form.location.latitude, longitude: form.location.longitude,
-            location_name: form.location.name,
+            latitude: form.location?.latitude??null, longitude: form.location?.longitude??null,
+            location_name: form.location?.name??null,
           },
         });
       }
@@ -188,6 +198,7 @@ function AuthPage({ onAuthenticated }) {
       if(mode==='register')saveLocationMode(user.user_id,!!form.location?.automatic);
       onAuthenticated(session.access_token, user);
     } catch (caught) {
+      setFieldErrors(caught.fields||{});
       setError(caught.message);
     } finally {
       setBusy(false);
@@ -209,22 +220,22 @@ function AuthPage({ onAuthenticated }) {
       <section className="auth-panel">
         <div className="auth-card">
           <div className="auth-tabs" role="tablist">
-            <button role="tab" aria-selected={mode === "login"} disabled={busy} className={mode === "login" ? "is-active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
-            <button role="tab" aria-selected={mode === "register"} disabled={busy} className={mode === "register" ? "is-active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button>
+            <button role="tab" aria-selected={mode === "login"} disabled={busy} className={mode === "login" ? "is-active" : ""} onClick={() => { setMode("login"); setError("");setFieldErrors({}); }}>Sign in</button>
+            <button role="tab" aria-selected={mode === "register"} disabled={busy} className={mode === "register" ? "is-active" : ""} onClick={() => { setMode("register"); setError("");setFieldErrors({}); }}>Create account</button>
           </div>
           <h2>{mode === "login" ? "Welcome back" : "Join bookaround"}</h2>
           <p>{mode === "login" ? "Continue your reading journey." : "Create your reader profile in a minute."}</p>
           <Alert>{error}</Alert>
-          <form className="form-stack" onSubmit={submit}>
+          <form className="form-stack" onSubmit={submit} noValidate>
             {mode === "register" && <>
-              <label>Full name<input required maxLength="100" autoComplete="name" value={form.name} onChange={update("name")} placeholder="Ananya Rao" /></label>
-              <label>Username<input required minLength="3" maxLength="30" pattern="[a-z0-9_]+" aria-describedby="username-help" autoComplete="username" value={form.username} onChange={update("username")} placeholder="ananya_reads" /><small id="username-help">3–30 lowercase letters, numbers or underscores.</small></label>
+              <AuthField label="Full name" field="name" error={fieldErrors.name} hint="Required, up to 100 characters." required maxLength="200" autoComplete="name" value={form.name} onChange={update("name")} placeholder="Ananya Rao"/>
+              <AuthField label="Username" field="username" error={fieldErrors.username} hint="3–30 lowercase letters, numbers or underscores." required minLength="3" maxLength="30" pattern="[a-z0-9_]+" autoComplete="username" value={form.username} onChange={update("username")} placeholder="ananya_reads"/>
             </>}
-            <label>Email address<input required type="email" value={form.email} onChange={update("email")} placeholder="you@example.com" autoComplete="email" /></label>
-            <label>Password<input required type="password" minLength={mode === "register" ? 8 : 1} maxLength="128" aria-describedby={mode === "register" ? "password-help" : undefined} value={form.password} onChange={update("password")} placeholder={mode === "register" ? "8–128 characters" : "Your password"} autoComplete={mode === "login" ? "current-password" : "new-password"} />{mode === "register" && <small id="password-help">8–128 characters. Spaces and Unicode are allowed.</small>}</label>
+            <AuthField label="Email address" field="email" error={fieldErrors.email} hint={mode==='register'?'A valid email address, used to sign in.':null} required type="email" value={form.email} onChange={update("email")} placeholder="you@example.com" autoComplete="email"/>
+            <AuthField label="Password" field="password" error={fieldErrors.password} hint={mode==='register'?'8–128 characters. Spaces and Unicode are allowed.':null} required type="password" minLength={mode==='register'?8:1} maxLength="256" value={form.password} onChange={update("password")} placeholder={mode==='register'?'Choose a private password':'Your account password'} autoComplete={mode==='register'?'new-password':'current-password'}/>
             {mode === "register" && <fieldset className="location-fields">
-              <legend>Location for nearby books</legend>
-              <LocationPicker value={form.location} onChange={(location) => setForm((current) => ({ ...current, location }))} />
+              <legend>Location for nearby books (optional)</legend>
+              <LocationPicker required={false} value={form.location} onChange={(location) => setForm((current) => ({ ...current, location }))} />
             </fieldset>}
             <Button type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in to bookaround" : "Create my account"}</Button>
           </form>
@@ -244,7 +255,7 @@ const navItems = [
 function AppShell({ path: currentPath, user, onLogout, children }) {
   const path = currentPath.split("?")[0];
   const isActive = href => path === href || path.startsWith(`${href}/`);
-  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); document.getElementById("main-content")?.focus({ preventScroll: true }); }, [currentPath]);
+  useScrollRestoration(currentPath);
   return (
     <div className="app-shell"><a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
       <aside className="sidebar">
@@ -401,11 +412,13 @@ function VoiceSearch({ token, onTranscript }) {
 
 function HomePage({ token, user }) {
   const [books, setBooks] = useState([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useViewState('home-search',"");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
-  const [activeSearch, setActiveSearch] = useState("");
+  const [activeSearch, setActiveSearch] = useViewState('home-submitted-search',"");
+  const [visibleCount,setVisibleCount]=useViewState('home-visible-count',24);
+  const restore=useRef({term:activeSearch,count:visibleCount});
   const [loadingTerm, setLoadingTerm] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const requestRef = useRef({ id: 0, controller: null, term: null });
@@ -417,26 +430,26 @@ function HomePage({ token, user }) {
     return seed;
   });
 
-  const loadBooks = useCallback(async (term = "", nextOffset = 0) => {
+  const loadBooks = useCallback(async (term = "", nextOffset = 0, count = pageSize) => {
     if (requestRef.current.controller && requestRef.current.term === term) return;
     requestRef.current.controller?.abort();
     const id = requestRef.current.id + 1;
     const controller = new AbortController();
     requestRef.current = { id, controller, term };
     setLoading(true); setLoadingTerm(term); setError("");
-    const query = new URLSearchParams({ limit: String(pageSize), offset: String(nextOffset) });
+    const query = new URLSearchParams({ limit: String(count), offset: String(nextOffset) });
     if (term) query.set("search", term);
     else query.set('selection_seed',selectionSeed);
     try {
       const page = await api(`/books?${query}`, { token, signal: controller.signal });
       if (id !== requestRef.current.id) return;
       setBooks((current) => nextOffset ? [...current, ...page] : page);
-      setOffset(nextOffset); setActiveSearch(term); setHasMore(page.length === pageSize);
+      setOffset(nextOffset+page.length);setVisibleCount(nextOffset+page.length); setActiveSearch(term); setHasMore(page.length === count);
     } catch (caught) { if (id === requestRef.current.id && caught.name !== "AbortError") setError(caught.message); }
     finally { if (id === requestRef.current.id) { setLoading(false); requestRef.current.controller = null; } }
-  }, [token,selectionSeed]);
+  }, [token,selectionSeed,setActiveSearch,setVisibleCount]);
 
-  useEffect(() => { loadBooks(); return () => { requestRef.current.id++; requestRef.current.controller?.abort(); requestRef.current.controller = null; }; }, [loadBooks]);
+  useEffect(() => { loadBooks(restore.current.term,0,Math.max(24,Math.min(100,restore.current.count))); return () => { requestRef.current.id++; requestRef.current.controller?.abort(); requestRef.current.controller = null; }; }, [loadBooks]);
 
   return <>
     <section className="hero">
@@ -457,7 +470,7 @@ function HomePage({ token, user }) {
           <BookCover title={book.title} coverUrl={book.cover_url} />
           <div className="catalog-card__body"><small>{book.publication_year || "Year unavailable"} · {book.metadata_source === "OPEN_LIBRARY" ? "Open Library" : "Community added"}</small><h3>{book.title}</h3><p>{book.author || "Author not listed"}</p><p>{book.available_copy_count ? `${book.available_copy_count} local ${book.available_copy_count === 1 ? "copy" : "copies"}` : "Catalogue only — no local copy yet"}</p><ShelfQuickAction token={token} bookId={book.book_id} /><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book <Icon name="arrow" size={16} /></button></div>
         </article>)}</div>}
-      {!loading && hasMore && <div className="catalog-load-more"><Button variant="ghost" onClick={() => loadBooks(activeSearch, offset + pageSize)}>Load more books</Button></div>}
+      {!loading && hasMore && <div className="catalog-load-more"><Button variant="ghost" onClick={() => loadBooks(activeSearch, offset)}>Load more books</Button></div>}
     </section>
   </>;
 }
@@ -466,7 +479,7 @@ function BookDetailsPage({ token, bookId }) {
   const [book, setBook] = useState(null);
   const [copies, setCopies] = useState([]);
   const [copyError,setCopyError]=useState('');
-  const [filters, setFilters] = useState({ distance: "", fee: "" });
+  const [filters, setFilters] = useViewState(`book-filters:${bookId}`,{ distance: "", fee: "" });
   const [request, setRequest] = useState({ copyId: null, start: today(), end: futureDate(7) });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -656,13 +669,13 @@ function MoneyRecord({ record, earning = false }) {
   return <article className="money-record"><div><span className="eyebrow">{earning ? "Lender earning" : record.role}</span><h3>{record.title}</h3><p>Loan #{record.loan_id} · {formatDate(record.created_at)}</p></div><div className="money-record__amount"><strong>₹{(record.amount_subunits / 100).toFixed(2)}</strong><StatusPill status={record.status} /></div></article>;
 }
 
-function OwnedCopies({ token }) {
+function OwnedCopies({ token, onCount }) {
   const [copies, setCopies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
-  const load = useCallback(async () => { setLoading(true); try { setCopies(await api("/copies/mine", { token })); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setLoading(false); } }, [token]);
+  const load = useCallback(async () => { setLoading(true); try { const rows=await api("/copies/mine", { token });setCopies(rows);onCount?.(rows.length); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setLoading(false); } }, [token,onCount]);
   useEffect(() => { load(); }, [load]);
   const save = async (event) => { event.preventDefault(); if (busy) return; setBusy(true); try { await api(`/copies/${editing.copy_id}`, { method: "PATCH", token, body: { fee: Number(editing.fee), condition: editing.condition, lending_days: Number(editing.lending_days), pickup_locality: editing.pickup_locality, pickup_details: editing.pickup_details } }); setEditing(null); setMessage({ type: "success", text: "Copy updated." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(false); } };
   const unlist = async (copy) => { if (busy) return; if (!window.confirm(`Unlist ${copy.title}?`)) return; setBusy(true); try { await api(`/copies/${copy.copy_id}/unlist`, { method: "POST", token }); setMessage({ type: "success", text: "Copy unlisted." }); load(); } catch (error) { setMessage({ type: "error", text: error.message }); } finally { setBusy(false); } };
@@ -673,7 +686,8 @@ function OwnedCopies({ token }) {
 }
 
 function BorrowLendPage({ token }) {
-  const [tab, setTab] = useState("borrowing");
+  const [tab, setTab] = useViewState('borrow-lend-tab',"borrowing");
+  const [copyCount,setCopyCount]=useState(null);
   const [data, setData] = useState({ incoming: [], outgoing: [], active: { borrowing: [], lending: [] }, history: { borrowing: [], lending: [] }, payments: [], earnings: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
@@ -682,12 +696,13 @@ function BorrowLendPage({ token }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [incoming, outgoing, active, history, payments, earnings] = await Promise.all([
+      const [incoming, outgoing, active, history, payments, earnings, copies] = await Promise.all([
         api("/dashboard/requests/incoming", { token }), api("/dashboard/requests/outgoing", { token }),
         api("/dashboard/loans/active", { token }), api("/dashboard/loans/history", { token }),
-        api("/payments/history", { token }), api("/payments/earnings", { token }),
+        api("/payments/history", { token }), api("/payments/earnings", { token }),api('/copies/mine',{token}).catch(()=>null),
       ]);
       setData({ incoming, outgoing, active, history, payments, earnings });
+      setCopyCount(copies?copies.length:null);
     } catch (error) { setMessage({ type: "error", text: error.message }); }
     finally { setLoading(false); }
   }, [token]);
@@ -736,32 +751,17 @@ function BorrowLendPage({ token }) {
   const history = [...data.history.borrowing.map((loan) => ({ ...loan, viewRole: "borrowing" })), ...data.history.lending.map((loan) => ({ ...loan, viewRole: "lending" }))].sort((a, b) => new Date(b.requested_at) - new Date(a.requested_at));
   const current = tab === "borrowing" ? borrowing : tab === "lending" ? lending : tab === "history" ? history : tab === "payments" ? data.payments : data.earnings;
   return <section className="content-section"><PageHeader eyebrow="Your reading loop" title="Borrow & Lend" description="Manage borrowing, lending and completed transactions in one place." action={<Button onClick={() => go("/lend")}><Icon name="plus" size={17} /> List a book</Button>} />
-    <div className="library-tabs">{[["borrowing", "Borrowing", borrowing.length], ["lending", "Lending", lending.length], ["copies", "My copies", null], ["history", "History", history.length], ["payments", "Payments", data.payments.length], ["earnings", "Earnings", data.earnings.length]].map(([id, label, count]) => <button key={id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}{count !== null && <span>{count}</span>}</button>)}</div>
+    <div className="library-tabs">{[["borrowing", "Borrowing", borrowing.length], ["lending", "Lending", lending.length], ["copies", "My copies", copyCount], ["history", "History", history.length], ["payments", "Payments", data.payments.length], ["earnings", "Earnings", data.earnings.length]].map(([id, label, count]) => <button key={id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}{count !== null && <span>{count}</span>}</button>)}</div>
     <Alert type={message.type}>{message.text}</Alert>
-    {tab === "copies" ? <OwnedCopies token={token} /> : loading ? <Spinner label="Updating borrowing and lending…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} onCoordinate={(selectedLoan, role) => setCoordinating({ loan: selectedLoan, role })} busy={busy} />)}</div>}
+    {tab === "copies" ? <OwnedCopies token={token} onCount={setCopyCount}/> : loading ? <Spinner label="Updating borrowing and lending…" /> : current.length === 0 ? <EmptyState icon="book" title={`No ${tab} activity yet`} text={tab === "borrowing" ? "Browse the community shelf to request your first book." : tab === "lending" ? "Incoming requests will appear after you list a book." : "Payment and completed transaction records will appear here."} /> : ["payments", "earnings"].includes(tab) ? <div className="money-list">{current.map((record) => <MoneyRecord key={`${tab}-${record.payment_transaction_id || record.earning_id}`} record={record} earning={tab === "earnings"} />)}</div> : <div className="loan-list">{current.map((loan) => <LoanCard key={`${loan.viewRole || tab}-${loan.loan_id}`} loan={loan} role={loan.viewRole || tab} onAction={act} onPay={pay} onCoordinate={(selectedLoan, role) => setCoordinating({ loan: selectedLoan, role })} busy={busy} />)}</div>}
     {coordinating && <CoordinationDialog loan={coordinating.loan} role={coordinating.role} token={token} onClose={() => setCoordinating(null)} onUpdated={load} />}
   </section>;
 }
 
 const SHELF_LABELS = { WANT_TO_READ: "Want to Read", CURRENTLY_READING: "Currently Reading", READ: "Read" };
 
-function ShelfQuickAction({ token, bookId }) {
-  const [status, setStatus] = useState("WANT_TO_READ");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const save = async () => {
-    setBusy(true); setMessage("");
-    try {
-      await api(`/bookshelf/${bookId}`, { method: "PUT", token, body: { reading_status: status } });
-      setMessage(`Saved to ${SHELF_LABELS[status]}.`);
-    } catch (error) { setMessage(error.message); }
-    finally { setBusy(false); }
-  };
-  return <div className="shelf-quick-action"><select aria-label="Reading status" value={status} onChange={(event) => setStatus(event.target.value)}>{Object.entries(SHELF_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select><Button variant="ghost" onClick={save} disabled={busy}>{busy ? "Saving…" : "Add to shelf"}</Button>{message && <small role="status">{message}</small>}</div>;
-}
-
 function BookshelfPage({ token }) {
-  const [tab, setTab] = useState("WANT_TO_READ");
+  const [tab, setTab] = useViewState('bookshelf-tab',"WANT_TO_READ");
   const [books, setBooks] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -782,11 +782,20 @@ function BookshelfPage({ token }) {
     if (busy) return; setBusy(true);
     const body = { reading_status: editing.reading_status };
     if (editing.reading_status !== "WANT_TO_READ") {
-      if (editing.progress_mode === "pages" && editing.progress_value !== "") body.progress_pages = Number(editing.progress_value);
-      if (editing.progress_mode === "percent" && editing.progress_value !== "") body.progress_percent = Number(editing.progress_value);
+      if (editing.progress_touched && editing.progress_mode === "pages" && editing.progress_value !== "") body.progress_pages = Number(editing.progress_value);
+      if (editing.progress_touched && editing.progress_mode === "percent" && editing.progress_value !== "") body.progress_percent = Number(editing.progress_value);
+      if(editing.progress_touched&&editing.progress_value==='')body[editing.progress_mode==='pages'?'progress_pages':'progress_percent']=null;
       body.started_on = editing.started_on || null;
     }
-    if (editing.reading_status === "READ") body.completed_on = editing.completed_on || null;
+    if (editing.reading_status === "READ") {
+      delete body.progress_pages;delete body.progress_percent;
+      if(editing.source.reading_status!=='READ'||editing.progress_touched){
+        if(editing.progress_mode==='pages'){
+          if(editing.page_length||editing.progress_value!=='')body.progress_pages=editing.page_length||Number(editing.progress_value);
+        }else body.progress_percent=100;
+      }
+      body.completed_on = editing.completed_on || null;
+    }
     try { await api(`/bookshelf/${editing.book_id}`, { method: "PUT", token, body }); setEditing(null); setMessage({ type: "success", text: "Reading record updated." }); await load(); }
     catch (error) { setMessage({ type: "error", text: error.message }); }
     finally { setBusy(false); }
@@ -799,7 +808,7 @@ function BookshelfPage({ token }) {
     finally { setBusy(false); }
   };
   const current = books.filter((book) => book.reading_status === tab);
-  const edit = (book) => setEditing({ ...book, progress_mode: book.progress_pages != null ? "pages" : "percent", progress_value: book.progress_pages ?? book.progress_percent ?? "" });
+  const edit = (book) => setEditing(progressDraft(book));
   return <section className="content-section bookshelf-page">
     <PageHeader eyebrow="Your reading life" title="My Bookshelf" description="Plan what to read, track progress, and keep a lasting reading history." action={<Button variant="ghost" onClick={() => go("/home")}>Add from catalogue</Button>} />
     <div className="bookshelf-memory-link"><a className="button button--ghost" href="#/bookshelf/memories">Reading Memories</a><small>Open the AI Reading Companion from any book below, or revisit your private memories.</small></div>
@@ -809,10 +818,21 @@ function BookshelfPage({ token }) {
     <Alert type={message.type}>{message.text}</Alert>
     {loading ? <Spinner label="Opening your bookshelf…" /> : current.length === 0 ? <EmptyState icon="book" title={`No books in ${SHELF_LABELS[tab]}`} text="Add any catalogue or discovery book—borrowing is optional." action={<Button onClick={() => go("/home")}>Browse catalogue</Button>} /> : <div className="shelf-list">{current.map((book) => <article className="shelf-card" key={book.book_id}>
       <BookCover title={book.title} coverUrl={book.cover_url} compact />
-      <div><span className="eyebrow">{SHELF_LABELS[book.reading_status]}</span><h3>{book.title}</h3><p>{book.authors?.join(", ") || book.author || "Author not listed"}</p>{book.progress_pages != null && <p>{book.progress_pages}{book.page_length ? ` of ${book.page_length}` : ""} pages</p>}{book.progress_percent != null && <p>{book.progress_percent}% complete</p>}<small>{book.started_on ? `Started ${formatDate(book.started_on)}` : "Start date not set"}{book.completed_on ? ` · Finished ${formatDate(book.completed_on)}` : ""}</small></div>
+      <div><span className="eyebrow">{SHELF_LABELS[book.reading_status]}</span><h3>{book.title}</h3><p>{book.authors?.join(", ") || book.author || "Author not listed"}</p>{book.progress_pages != null && <p>{book.progress_pages}{book.page_length&&book.progress_pages<=book.page_length ? ` of ${book.page_length}` : ""} pages{progressPercent(book)!=null?` · ${progressPercent(book)}% complete`:''}{book.page_length&&book.progress_pages>book.page_length?' · Catalogue total differs from saved progress':''}</p>}{book.progress_percent != null && <p>{book.progress_percent}% complete</p>}<small>{book.started_on ? `Started ${formatDate(book.started_on)}` : "Start date not set"}{book.completed_on ? ` · Finished ${formatDate(book.completed_on)}` : ""}</small></div>
       <div className="shelf-card__actions"><ShelfVisibility token={token} book={book} onChanged={load} /><Button variant="ghost" onClick={() => go(`/bookshelf/books/${book.book_id}`)}>Reading Companion</Button><Button variant="ghost" disabled={busy} onClick={() => edit(book)}>Update</Button><Button variant="danger" disabled={busy} onClick={() => remove(book)}>Remove</Button><button className="card-link" onClick={() => go(`/books/${book.book_id}`)}>View book</button></div>
     </article>)}</div>}
-    {editing && <ModalBackdrop busy={busy} onClose={() => setEditing(null)}><form className="modal shelf-editor" role="dialog" aria-modal="true" aria-label="Reading record" onSubmit={save}><span className="eyebrow">Reading record</span><h2>{editing.title}</h2><label>Status<select value={editing.reading_status} onChange={(event) => setEditing((item) => ({ ...item, reading_status: event.target.value, completed_on: event.target.value === "READ" ? item.completed_on : "" }))}>{Object.entries(SHELF_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>{editing.reading_status !== "WANT_TO_READ" && <><div className="field-row"><label>Track by<select value={editing.progress_mode} onChange={(event) => setEditing((item) => ({ ...item, progress_mode: event.target.value, progress_value: "" }))}><option value="percent">Percentage</option><option value="pages">Pages</option></select></label><label>{editing.progress_mode === "pages" ? "Current page" : "Percent complete"}<input type="number" min="0" max={editing.progress_mode === "pages" ? editing.page_length || undefined : 100} step={editing.progress_mode === "pages" ? 1 : 0.1} value={editing.progress_value} onChange={(event) => setEditing((item) => ({ ...item, progress_value: event.target.value }))} /></label></div><label>Start date <span>(optional)</span><input type="date" value={editing.started_on || ""} onChange={(event) => setEditing((item) => ({ ...item, started_on: event.target.value }))} /></label></>}{editing.reading_status === "READ" && <label>Completion date <span>(optional)</span><input type="date" min={editing.started_on || undefined} value={editing.completed_on || ""} onChange={(event) => setEditing((item) => ({ ...item, completed_on: event.target.value }))} /></label>}<Alert type={message.type}>{message.text}</Alert><div className="modal__actions"><Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button><Button disabled={busy}>{busy ? "Saving…" : "Save reading record"}</Button></div></form></ModalBackdrop>}
+    {editing && <ModalBackdrop busy={busy} onClose={() => setEditing(null)}><form className="modal shelf-editor" role="dialog" aria-modal="true" aria-label="Reading record" onSubmit={save}>
+      <span className="eyebrow">Reading record</span><h2>{editing.title}</h2>
+      <label>Status<select aria-label="Shelf status" value={editing.reading_status} onChange={event=>setEditing(item=>({...item,reading_status:event.target.value,completed_on:event.target.value==='READ'?item.completed_on:'',progress_value:event.target.value==='READ'?(item.progress_mode==='pages'?item.page_length||item.progress_value||item.source.progress_pages||'':100):item.progress_value}))}>{Object.entries(SHELF_LABELS).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      {editing.reading_status==='WANT_TO_READ'?<p className="form-note">Saving Want to Read clears this entry’s progress and reading dates. Private conversations and memories stay intact.</p>:<>
+        <div className="field-row"><label>Track by<select aria-label="Progress format" value={editing.progress_mode} onChange={event=>setEditing(item=>{const next=changeProgressMode(item,event.target.value);return {...next,progress_touched:true,progress_value:item.reading_status==='READ'?(next.progress_mode==='pages'?item.page_length||item.source.progress_pages||'':100):next.progress_value};})}><option value="percent">Percentage</option>{(editing.page_length||editing.source.progress_pages!=null)&&<option value="pages">Pages</option>}</select></label><label>{editing.progress_mode==='pages'?'Current page':'Percent complete'}<input aria-label={editing.progress_mode==='pages'?'Pages read':'Percent complete'} type="number" min="0" max={editing.progress_mode==='pages'?editing.page_length||undefined:100} step={editing.progress_mode==='pages'?1:0.01} disabled={editing.reading_status==='READ'} value={editing.progress_value} placeholder={editing.progress_mode==='pages'?'For example, 80':'For example, 35'} onChange={event=>setEditing(item=>({...item,progress_value:event.target.value,progress_touched:true}))}/></label></div>
+        {editing.progress_value!==''&&<p className="form-note">{editing.reading_status==='READ'?(editing.source.reading_status==='READ'&&!editing.progress_touched?'Existing saved progress is retained unless you change its format.':'Read marks progress complete.'):editing.progress_mode==='pages'&&editing.source.progress_percent!=null&&!editing.progress_touched?`${editing.source.progress_percent}% saved. Pages shown are an estimate; edit them to switch to page-based progress.`:editing.progress_mode==='pages'&&editing.page_length?`${Math.round(Number(editing.progress_value)/editing.page_length*10000)/100}% complete, derived from pages read.`:`${editing.progress_mode==='percent'?editing.progress_value+'% complete':'Saved page count; total pages unknown.'}`}</p>}
+        <p className="form-note">{editing.page_length?`Catalogue total: ${editing.page_length} pages. If your edition differs, use percentage. Existing progress is preserved unless you edit it or change its format.`:'Total pages are unknown. Use percentage, or retain an existing saved page count.'}</p>
+        <label>Start date <span>(optional)</span><input type="date" value={editing.started_on||''} onChange={event=>setEditing(item=>({...item,started_on:event.target.value}))}/></label>
+      </>}
+      {editing.reading_status==='READ'&&<label>Completion date <span>(optional)</span><input type="date" min={editing.started_on||undefined} value={editing.completed_on||''} onChange={event=>setEditing(item=>({...item,completed_on:event.target.value}))}/></label>}
+      <small role="status">Changes are not saved until you choose Save Progress.</small><Alert type={message.type}>{message.text}</Alert><div className="modal__actions"><Button type="button" variant="ghost" disabled={busy} onClick={()=>setEditing(null)}>Cancel</Button><Button disabled={busy}>{busy?'Saving…':'Save Progress'}</Button></div>
+    </form></ModalBackdrop>}
   </section>;
 }
 
@@ -872,21 +892,23 @@ function DiscoverPage({ token, userId }) {
   const [exampleOffset,setExampleOffset]=useState(()=>{const key=`bookaround-discovery-examples:${userId}`;const value=Number(sessionStorage.getItem(key)||0);sessionStorage.setItem(key,String(value+1));return value;});
   const indianExamples=DISCOVERY_STARTERS.filter((_,index)=>index===2||index>=4);
   const examples=[DISCOVERY_STARTERS[exampleOffset%2],...Array.from({length:3},(_,i)=>indianExamples[(exampleOffset*3+i)%indianExamples.length])];
-  const [input, setInput] = useState("");
+  const [lastQuery,setLastQuery]=useViewState('discovery-last-query','');
+  const [draft,setDraft]=useViewState('discovery-draft','');
+  const [input, setInputLocal] = useState(draft||lastQuery);
+  const setInput=value=>{setInputLocal(value);setDraft(value);};
   const [conversation, setConversation] = useState([]);
   const [previousIntent, setPreviousIntent] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [lastQuery, setLastQuery] = useState("");
   const requestRef = useRef({ id: 0, controller: null });
 
-  const reset = useCallback(() => {
+  const reset = () => {
     requestRef.current.controller?.abort();
     requestRef.current = { id: requestRef.current.id + 1, controller: null };
     setInput(""); setConversation([]); setPreviousIntent(null); setResult(null);
     setBusy(false); setError(""); setLastQuery("");
-  }, []);
+  };
 
   useEffect(() => () => requestRef.current.controller?.abort(), [userId]);
 
@@ -1017,5 +1039,5 @@ export default function BookaroundApp() {
   if (session.loading) return <div className="boot-screen"><span className="brand__mark">b</span><Spinner label="Opening bookaround…" /></div>;
   if (restoreError) return <main className="boot-screen"><Alert>{restoreError}</Alert><Button onClick={() => setRestoreAttempt(value => value + 1)}>Retry connection</Button><Button variant="ghost" onClick={logout}>Sign out</Button></main>;
   if (!session.user) return <AuthPage onAuthenticated={authenticate} />;
-  return <AppShell key={session.user.user_id} path={path} user={session.user} onLogout={logout}>{content}</AppShell>;
+  return <ViewStateProvider key={session.token}><AppShell key={session.user.user_id} path={path} user={session.user} onLogout={logout}><ShelfActionsProvider key={path} token={session.token}>{content}</ShelfActionsProvider></AppShell></ViewStateProvider>;
 }

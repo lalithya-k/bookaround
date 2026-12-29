@@ -31,6 +31,7 @@ export async function api(path, { token, body, ...options } = {}) {
     if (response.status === 401 && token) window.dispatchEvent(new CustomEvent("bookaround-session-expired", { detail: token }));
     const error = new Error(errorMessage(payload, "Something went wrong. Please try again."));
     error.status = response.status;
+    error.fields = Array.isArray(payload?.detail) ? Object.fromEntries(payload.detail.map(item=>[item.loc?.[1]||'form',item.msg])) : {};
     throw error;
   }
   return payload;

@@ -246,7 +246,8 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .eyebrow { display: inline-block; margin-bottom: 10px; color: var(--purple); font-size: .7rem; font-weight: 850; letter-spacing: .16em; text-transform: uppercase; }
 .eyebrow--light { color: #e7c6f6; }
 
-.auth-page { display: grid; grid-template-columns: minmax(420px, 1.08fr) minmax(430px, .92fr); min-height: 100vh; }
+html { scrollbar-gutter: stable; }
+.auth-page { display: grid; grid-template-columns: minmax(420px, 1.08fr) minmax(430px, .92fr); align-content: start; min-height: 100vh; }
 .auth-story { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 44px 58px; background: radial-gradient(circle at 75% 20%, #74408a 0, transparent 30%), linear-gradient(145deg, #2c1238, #4b245f 63%, #351544); color: #fff; }
 .auth-story::after { position: absolute; content: ""; width: 340px; height: 340px; right: -120px; bottom: -130px; border: 1px solid rgba(255,255,255,.12); border-radius: 50%; }
 .auth-story__content { position: relative; z-index: 1; margin: auto 0; max-width: 620px; }
@@ -257,6 +258,9 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .auth-proof span { color: #d6a849; font-size: .72rem; font-weight: 850; }
 .auth-proof p { margin: 0; color: #f3edf4; font-size: .84rem; }
 .auth-panel { display: grid; place-items: center; padding: 42px; background: #fbf8f1; }
+.field-error { color: #9f2936; font-weight: 650; }
+.auth-card input[aria-invalid=true] { border-color: #9f2936; }
+@media(min-width:901px) { .auth-story { position: sticky; top: 0; height: 100vh; align-self: start; }.auth-panel { align-items: start; padding-top: clamp(42px,8vh,80px); } }
 .auth-card { width: min(100%, 470px); }
 .auth-card h2 { margin: 34px 0 8px; font-size: 2.35rem; }
 .auth-card > p { margin-bottom: 28px; color: var(--muted); }
@@ -396,6 +400,11 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .shelf-quick-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin: 12px 0; }.shelf-quick-action select { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font-size: .74rem; }.shelf-quick-action .button { width: auto; padding: 8px 10px; font-size: .7rem; }.shelf-quick-action small { grid-column: 1 / -1; color: var(--purple); font-size: .7rem; text-transform: none; }
 .reading-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }.reading-stats > div { display: grid; gap: 4px; padding: 18px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }.reading-stats strong { color: var(--plum); font-family: Georgia, serif; font-size: 1.75rem; }.reading-stats span { color: var(--muted); font-size: .72rem; }
 .shelf-list { display: grid; gap: 12px; }.shelf-card { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }.shelf-card .book-cover { height: 108px; }.shelf-card h3 { margin: 4px 0; font-family: Georgia, serif; }.shelf-card p, .shelf-card small { margin: 3px 0; color: var(--muted); font-size: .78rem; }.shelf-card__actions { display: grid; gap: 7px; min-width: 105px; }.shelf-card__actions .card-link { text-align: center; }.shelf-editor label { display: grid; gap: 6px; }
+.shelf-quick-action { display: block; }
+.shelf-control { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; background: white; overflow: hidden; }
+.shelf-control select { flex: 1; min-width: 0; border: 0; border-radius: 0; }
+.shelf-control .button { flex: 0 0 auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; }
+.shelf-quick-action .alert { padding: 7px; font-size: .72rem; }
 .discovery-page { max-width: 1180px; }
 .discovery-hero { margin-bottom: 30px; overflow: hidden; border: 1px solid #d8cadc; border-radius: 16px; background: linear-gradient(135deg, #fffafd, #f2e8f5); box-shadow: 0 16px 42px rgba(64,34,72,.08); }
 .discovery-hero__copy { display: flex; gap: 14px; padding: 22px 24px 0; color: var(--plum); }.discovery-hero__copy > span { display: grid; flex: 0 0 43px; place-items: center; height: 43px; border-radius: 11px; background: #e7d6ec; }.discovery-hero__copy strong { display: block; margin-bottom: 4px; font-family: Georgia, serif; font-size: 1.1rem; }.discovery-hero__copy p { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }

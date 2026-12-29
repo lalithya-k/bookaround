@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 
 ReadingStatus = Literal["WANT_TO_READ", "CURRENTLY_READING", "READ"]
@@ -50,6 +50,13 @@ class BookshelfBook(BaseModel):
     completed_on: date | None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def completion_percent(self) -> float | None:
+        if self.progress_pages is not None:
+            return round(self.progress_pages/self.page_length*100,2) if self.page_length and self.progress_pages<=self.page_length else None
+        return self.progress_percent
 
 
 class BookshelfStats(BaseModel):

@@ -2,10 +2,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { Alert, BookCover, Button, EmptyState, Spinner, formatFee } from './components';
+import {useViewState} from './viewState';
 
 export default function AvailableBooks({token,user,full=false}) {
-  const [page,setPage]=useState(null),[sort,setSort]=useState('nearest'),[free,setFree]=useState(false);
-  const [distance,setDistance]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [page,setPage]=useState(null);
+  const [sort,setSort]=useViewState(full?'available-sort':'home-available-sort','nearest');
+  const [free,setFree]=useViewState(full?'available-free':'home-available-free',false);
+  const [distance,setDistance]=useViewState(full?'available-distance':'home-available-distance','');
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const request=useRef(null);
   const load=useCallback(async(offset=0)=>{
     request.current?.abort();const controller=new AbortController();request.current=controller;

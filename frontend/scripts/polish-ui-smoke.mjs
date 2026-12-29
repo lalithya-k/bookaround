@@ -99,7 +99,7 @@ async function main() {
     await d.eval("window.dispatchEvent(new CustomEvent('bookaround-session-expired',{detail:'polish-test-token'}))");
     await wait(d,"!!document.querySelector('.auth-card')",'expired session cleanup');
     await click(d,'Create account');
-    if (!await d.eval("document.querySelector('[autocomplete=username]').maxLength===30 && document.querySelector('[autocomplete=new-password]').maxLength===128 && document.body.textContent.includes('3–30 lowercase')")) throw new Error('Registration rules unclear');
+    if (!await d.eval("document.querySelector('[autocomplete=username]').maxLength===30 && document.querySelector('[autocomplete=new-password]').maxLength===256 && document.body.textContent.includes('3–30 lowercase')")) throw new Error('Registration rules unclear');
     if (d.errors.length) throw new Error(JSON.stringify(d.errors));
     console.log('Product polish browser: PASS (search races, pagination, cover fallback/recovery, dialog keyboard focus/Escape, lending Enter, Checkout load retry/dismissal, session recovery/expiry, validation guidance)');
   } finally { d.socket.close(); await fetch(`${browserUrl}/json/close/${page.id}`); }

@@ -1,6 +1,7 @@
 /* oxlint-disable react/set-state-in-effect -- effects load authenticated resources */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import {useViewState} from './viewState';
 import { Alert, BookCover, Button, EmptyState, PageHeader, Spinner, formatDate } from './components';
 
 const profileLink = username => `#/community/readers/${encodeURIComponent(username)}`;
@@ -38,11 +39,12 @@ export function PublicReader({ token, username }) {
     <div className="reading-stats">{[['total_books','Public books'],['want_to_read','Want to Read'],['currently_reading','Currently Reading'],['read','Read']].map(([key,label])=><div key={key}><strong>{profile.stats[key]}</strong><span>{label}</span></div>)}</div><p className="form-note">Statistics and bookshelf below include public entries only, not this reader's full private reading history.</p>
     {network && <section className="social-panel"><h2>{kind==='followers' ? 'Followers' : 'Following'}</h2>{network.items.length ? <div className="reader-links">{network.items.map(item=><a key={item.user_id} href={profileLink(item.username)}>@{item.username}</a>)}</div> : <p>No readers here yet.</p>}{network.has_more && <Button variant="ghost" disabled={busy} onClick={()=>connection(kind,true)}>Load more readers</Button>}</section>}
     <h2>Public bookshelf</h2>{books.items.length ? <div className="social-book-grid">{books.items.map(book=><article className="social-book" key={book.book_id}><BookCover title={book.title} coverUrl={book.cover_url} compact /><div><small>{STATUS[book.reading_status]}</small><h3><a href={`#/books/${book.book_id}`}>{book.title}</a></h3><p>{book.authors?.join(', ') || 'Author not listed'}</p></div></article>)}</div> : <EmptyState title="No public books yet" text="This reader may keep their bookshelf private. Private entries are never displayed here." />}{books.has_more && <Button variant="ghost" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{const result=await api(`${base}/books?before_id=${books.next_cursor}`,{token});if(active.current)setBooks(current=>({...result,items:[...current.items,...result.items]}));}catch(caught){if(active.current)setError(caught.message);}finally{if(active.current)setBusy(false);}}}>Load more public books</Button>}
+    <h2>Recent public activity</h2><FeedPage token={token} endpoint={`${base}/activities`}/>
   </section>;
 }
 
 function ReaderDiscovery({ token }) {
-  const [recommended,setRecommended]=useState([]);const [directory,setDirectory]=useState({items:[]});const [input,setInput]=useState('');const [query,setQuery]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const generation=useRef(0);
+  const [recommended,setRecommended]=useState([]);const [directory,setDirectory]=useState({items:[]});const [input,setInput]=useViewState('reader-search-input','');const [query,setQuery]=useViewState('reader-search-query','');const [busy,setBusy]=useState(false);const [error,setError]=useState('');const generation=useRef(0);
   const load=useCallback(async()=>{const id=++generation.current;setBusy(true);setError('');try{const [matches,readers]=await Promise.all([api('/community/recommendations',{token}),api(`/community/readers?q=${encodeURIComponent(query)}`,{token})]);if(id===generation.current){setRecommended(matches);setDirectory(readers);}}catch(caught){if(id===generation.current)setError(caught.message);}finally{if(id===generation.current)setBusy(false);}},[token,query]);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- invalidate the latest remote generation on teardown
   useEffect(()=>{load();return()=>{generation.current++;};},[load]);
@@ -68,13 +70,14 @@ export function BookReviews({ token, bookId }) {
 }
 
 function CommunityFeed({ token }) {
-  const [scope,setScope]=useState('following');
+  const [scope,setScope]=useViewState('community-feed-tab','following');
   return <section className="content-section social-page"><PageHeader eyebrow="Community" title="Reading together" description="Public reading milestones, ratings and reviews — never private reflections, AI chats or memories." /><div className="library-tabs" role="tablist">{['following','everyone'].map(value=><button key={value} role="tab" aria-selected={scope===value} className={scope===value ? 'is-active' : ''} onClick={()=>setScope(value)}>{value==='following' ? 'Following' : 'Everyone'}</button>)}</div><FeedPage key={scope} token={token} scope={scope} /></section>;
 }
 
-function FeedPage({ token, scope }) {
+function FeedPage({ token, scope, endpoint }) {
   const [data,setData]=useState({items:[]});const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const active=useRef(true);
-  const load=useCallback(async(more=false)=>{setBusy(true);setError('');try{const result=await api(`/community/feed?scope=${scope}${more ? `&before_id=${data.next_cursor}` : ''}`,{token});if(active.current)setData(current=>more ? {...result,items:[...current.items,...result.items]} : result);}catch(caught){if(active.current)setError(caught.message);}finally{if(active.current){setBusy(false);setLoading(false);}}},[scope,token,data.next_cursor]);
-  useEffect(()=>{active.current=true;load();return()=>{active.current=false;};/* oxlint-disable-next-line react-hooks/exhaustive-deps -- cursor changes must not reload the first page */},[token,scope]);
+  const base=endpoint||`/community/feed?scope=${scope}`;
+  const load=useCallback(async(more=false)=>{setBusy(true);setError('');try{const result=await api(`${base}${more ? `${base.includes('?')?'&':'?'}before_id=${data.next_cursor}` : ''}`,{token});if(active.current)setData(current=>more ? {...result,items:[...current.items,...result.items]} : result);}catch(caught){if(active.current)setError(caught.message);}finally{if(active.current){setBusy(false);setLoading(false);}}},[base,token,data.next_cursor]);
+  useEffect(()=>{active.current=true;load();return()=>{active.current=false;};/* oxlint-disable-next-line react-hooks/exhaustive-deps -- cursor changes must not reload the first page */},[token,scope,endpoint]);
   return <><Button variant="ghost" disabled={busy} onClick={()=>load()}>Refresh feed</Button><Alert>{error}</Alert>{loading ? <Spinner label="Opening community feed…" /> : !data.items.length && !error ? <EmptyState title={scope==='following' ? 'Your following feed is quiet' : 'No public activity yet'} text={scope==='following' ? 'Follow readers from Discover readers, or explore Everyone. Only explicitly public, shared activities appear.' : 'Readers can opt in to activity sharing from their profile and make individual shelf entries public.'} /> : <div className="feed-list">{data.items.map(item=><article className="feed-card" key={item.activity_id}><div className="feed-heading"><BookCover title={item.book.title} coverUrl={item.book.cover_url} compact /><div><p><a href={profileLink(item.username)}>@{item.username}</a> {ACTIVITY[item.kind]}</p><h3><a href={`#/books/${item.book.book_id}`}>{item.book.title}</a></h3><small>{formatDate(item.created_at)}</small></div></div>{item.review && <ReviewCard token={token} review={item.review} />}</article>)}</div>}{data.has_more && <Button variant="ghost" disabled={busy} onClick={()=>load(true)}>{busy ? 'Loading…' : 'Load more activities'}</Button>}</>;
 }

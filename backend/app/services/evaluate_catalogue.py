@@ -5,6 +5,7 @@ only in the explicitly isolated browser fixture.
 """
 import json
 import os
+import sys
 from pathlib import Path
 import socket
 import subprocess
@@ -74,6 +75,8 @@ def browser():
                 cursor.execute("INSERT INTO books(title,author,authors,subjects,description) VALUES(%s,'Synthetic Author',ARRAY['Synthetic Author'],ARRAY['Fiction'],'Synthetic catalogue description') RETURNING book_id",(title,))
                 books[title]=cursor.fetchone()[0]
             copies={}
+            if '--usability-browser' in sys.argv:
+                cursor.execute('UPDATE books SET page_length=240 WHERE book_id=%s',(books['Homo sapiens'],))
             for name,owner,title,fee in [('own',ids[0],'Homo sapiens',0),('near_paid',ids[1],'Homo sapiens',50),
                 ('near_free',ids[1],'A Thousand Splendid Suns',0),('far_cheap',ids[2],'The Alchemist',10),
                 ('unlisted',ids[1],'The Alchemist',0)]:
@@ -91,8 +94,9 @@ def browser():
         thread=threading.Thread(target=server.run,daemon=True);thread.start();deadline=monotonic()+15
         while not server.started and thread.is_alive() and monotonic()<deadline:sleep(.1)
         if not server.started:raise RuntimeError('Disposable API did not start')
-        fixture={'api_url':f'http://127.0.0.1:{port}','reader':ids[0],'token':create_access_token(ids[0]),'copies':copies,'books':books}
-        result=subprocess.run(['node','scripts/catalogue-ui-smoke.mjs'],cwd=Path(__file__).resolve().parents[3]/'frontend',
+        fixture={'api_url':f'http://127.0.0.1:{port}','reader':ids[0],'token':create_access_token(ids[0]),'other_token':create_access_token(ids[1]),'copies':copies,'books':books}
+        script='final-usability-ui-smoke.mjs' if '--usability-browser' in sys.argv else 'catalogue-ui-smoke.mjs'
+        result=subprocess.run(['node','scripts/'+script],cwd=Path(__file__).resolve().parents[3]/'frontend',
             env={**os.environ,'BOOKAROUND_CATALOGUE_FIXTURE':json.dumps(fixture)},check=False)
         if result.returncode:raise RuntimeError('Catalogue browser journey failed')
         print('Catalogue browser/API/PostgreSQL: PASS; fixture database removed on exit.')
@@ -108,4 +112,4 @@ def browser():
 if __name__=='__main__':
     import sys
     sys.stdout.reconfigure(encoding='utf-8')
-    browser() if '--browser' in sys.argv else audit()
+    browser() if '--browser' in sys.argv or '--usability-browser' in sys.argv else audit()

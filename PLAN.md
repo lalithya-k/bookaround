@@ -229,6 +229,16 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 - [x] Verify 155 backend tests, frontend lint/build, six existing browser suites, multi-reader API/PostgreSQL and full free P2P/social/location browser regressions. Record evidence/limits in PROGRESS.md section 26.
 - [x] Finish final responsive/voice browser run, update documentation and commit locally without pushing. No catalogue/embedding mutation, new dependency or migration.
 
+### Final usability sprint (approved 2026-12-29)
+
+- [x] Connect shelf status/save controls, preserve omitted progress/dates, default known totals to pages with derived percentage and support unknown totals/legacy editions.
+- [x] Exclude own Everyone activity while retaining shared public profile activity and privacy controls; add real My copies counts.
+- [x] Restore relevant view preferences/scroll/back-forward within the authenticated SPA session while reloading server data and avoiding AI request replay.
+- [x] Stabilize desktop/mobile auth panels and align visible requirements/field errors with backend rules, including Unicode and optional location.
+- [x] Run complete backend suite (158 passed), lint/build, six existing browser suites, dedicated real API/PostgreSQL usability, catalogue/availability, retention and social/P2P/location journeys; recheck live Sarvam context/memories.
+- [x] Audit configuration/examples, migration state and credential exposure within a stated scan scope. No new environment variables or migrations. Production hosting/API/CORS/secrets/database/paid-provider controls remain unverified; do not deploy.
+- [x] Finish final documentation/review and commit locally without pushing. See PROGRESS.md section 27 for evidence and limitations.
+
 - [ ] Run full two-user journey across all pillars, including authentication, payments and AI failures.
 - [ ] Check responsive layout, navigation, loading/empty/error/success states, accessibility basics and consistent styling.
 - [ ] Evaluate AI with representative catalog queries, notes, diagrams and recall answers; record actual results and limitations.

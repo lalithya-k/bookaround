@@ -239,15 +239,27 @@ def delete_comment(review_id:int,comment_id:int,current_user:CurrentUser):
 def feed(current_user:CurrentUser,scope:Literal['following','everyone']='following',before_id:int|None=Query(None,gt=0),limit:int=Query(20,ge=1,le=50)):
     uid=current_user.user_id
     with get_connection() as conn,conn.cursor() as cursor:
+        return activity_page(cursor,uid,scope,before_id,limit)
+
+
+@router.get('/readers/{username}/activities')
+def profile_activities(username:Username,current_user:CurrentUser,before_id:int|None=Query(None,gt=0),limit:int=Query(20,ge=1,le=50)):
+    with get_connection() as conn,conn.cursor() as cursor:
+        actor=reader(cursor,username)['user_id']
+        return activity_page(cursor,current_user.user_id,'everyone',before_id,limit,actor)
+
+
+def activity_page(cursor,uid,scope,before_id,limit,actor=None):
         cursor.execute(f'''SELECT a.activity_id,a.kind,a.created_at,u.username,b.book_id,b.title,b.authors,b.cover_url,
             {REVIEW_COLUMNS}
             FROM community_activity a JOIN users u ON u.user_id=a.user_id JOIN books b ON b.book_id=a.book_id
             LEFT JOIN user_book ub ON ub.user_id=a.user_id AND ub.book_id=a.book_id
             LEFT JOIN book_review r ON r.review_id=a.review_id
             WHERE a.visible AND u.share_activity AND (%s='everyone' OR EXISTS(SELECT 1 FROM reader_follow f WHERE f.follower_id=%s AND f.followed_id=a.user_id))
+                AND ((%s::bigint IS NULL AND a.user_id<>%s) OR a.user_id=%s)
                 AND (%s::bigint IS NULL OR a.activity_id<%s)
                 AND ((a.review_id IS NULL AND ub.is_public) OR (a.review_id IS NOT NULL AND r.is_public))
-            ORDER BY a.activity_id DESC LIMIT %s''',(uid,uid,scope,uid,before_id,before_id,limit+1))
+            ORDER BY a.activity_id DESC LIMIT %s''',(uid,uid,scope,uid,actor,uid,actor,before_id,before_id,limit+1))
         items=[]
         for row in cursor.fetchall():
             items.append({'activity_id':row[0],'kind':row[1],'created_at':row[2],'username':row[3],

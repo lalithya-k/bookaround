@@ -27,6 +27,33 @@ Old `#/library`, `#/community/books/{book_id}`, `#/memories` (including its book
 
 For a manual rehearsal, add a catalogue/discovery book to My Bookshelf, update its reading status/progress, open its companion and voice controls, then follow its filtered memories link and return to the shelf. In Community, browse/follow another reader and open public books/reviews. In Borrow & Lend, inspect all six tabs and complete the existing two-reader handover/return journey. Repeat navigation on a narrow screen and open old bookmarked links. See the verification commands below; run browser suites sequentially because older scripts share default browser storage.
 
+## Final usability and deployment review
+
+Catalogue/detail/Discovery shelf actions now show the actual shelf status in a connected select/save control. New records use **Add to Shelf**; existing status changes use **Save Changes**, with unsaved and successful-save feedback. A shared authenticated lookup avoids one shelf request per card. Shelf status-only writes preserve existing progress, dates and visibility. Explicit Want to Read saves clear progress/dates, with UI guidance/confirmation; chats and memories remain independent.
+
+In My Bookshelf, **Update → Save Progress** defaults to pages when the canonical total is known, and displays percentage derived from that source. Unknown totals default to percentage; existing page counts can be retained. Changing to Read completes progress; partial explicit Read submissions are rejected. Existing progress is retained for date-only edits, including precise percentages and completed-book unknown/changed editions. The database still stores pages OR percentage, not both; API `completion_percent` is derived and nullable when a total is unknown/inconsistent with saved pages. No data migration rewrites legacy entries. If your edition has a different total, choose percentage rather than altering shared catalogue metadata. A known-total percentage record shows an estimated page draft; the exact stored percentage remains until you edit progress or change format and save. Percentage-based page statistics use rounded estimates when a total is available.
+
+Everyone excludes your own activities. Your public reader profile now includes **Recent public activity**, through authenticated `GET /community/readers/{username}/activities`, with the same sharing/current-visibility checks and pagination as the feed. Private shelf fields, reflections, conversations and memories remain excluded. Following, ratings/reviews and opt-in visibility behavior are unchanged. My copies shows the count from the actual owned-copy list, including its unavailable/unlisted rows; it updates on mutations and fresh navigation reads.
+
+Navigation preserves relevant Home search/page extent, filters, bookshelf/Community/Borrow & Lend tabs, reader search, memory filters, Discovery drafts and scroll in memory for the current authenticated SPA session. Back/forward restores these views while fetching current data. Server responses, availability, transactions and authorization are not restored from the view store. Home reconstruction is capped at 100 fresh records; scroll waits up to eight seconds for layout and clamps if content shrinks. User interaction interrupts pending restoration. Hard reload, logout or a different token clears this view state. Discovery restores the last request as an editable draft without automatically spending another AI call.
+
+Sign In/Create Account retain stable brand/story/form-tab alignment. Requirements appear before submission: nonblank name up to 100 characters, username 3–30 lowercase letters/digits/underscores, valid email, registration password 8–128 characters (login permits 1–128), optional location. Passwords retain spaces and Unicode. Field errors identify the failed requirement and associate it with the input. Length checks count Unicode code points like the backend; the native input allows enough UTF-16 units for 128 supplementary characters, rather than silently truncating them. Email syntax remains server-validated and authentication/duplicate-account failures retain their existing security semantics.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q -W error
+$env:BOOKAROUND_APP_URL='http://127.0.0.1:4173'
+$env:BOOKAROUND_BROWSER_URL='http://127.0.0.1:9224'
+.\.venv\Scripts\python.exe -m app.services.evaluate_catalogue --usability-browser
+.\.venv\Scripts\python.exe -m app.services.audit_release
+# Optional real Sarvam regression; makes actual provider calls using synthetic readers:
+.\.venv\Scripts\python.exe -m app.services.evaluate_predeployment
+```
+
+Reports stay in ignored `logs/final-usability-browser.json`, `release-configuration-audit.json` and the existing evaluation reports. The usability evaluator uses real authenticated HTTP/PostgreSQL in a disposable database, including actual registration/login; it needs no model calls. The release audit is read-only and prints flags/file paths rather than secrets. It scans tracked UTF-8 files and built JS for configured non-placeholder secret values of at least 16 characters plus private-key headers; it is not a comprehensive secret/security audit.
+
+**Local verification is not deployment approval.** The current built frontend still targets localhost and local configuration has no approved production HTTPS CORS origin. Rebuild with the production `VITE_API_URL`, set production origins/secrets, and verify HTTPS hosting, database TLS/backups/restore/monitoring, shared edge limits and deployed smoke tests. Razorpay remains test-mode-only; funded refunds/settlement/deployed webhook delivery are not verified. Local migrations are current through 016; this sprint adds no environment variables, dependencies or migration. Physical phones/Safari, full assistive-technology review and public-production controls remain unverified. No deployment or push was performed. See PROGRESS.md section 27 for measured results.
+
 ## Catalogue search, available copies and location refresh
 
 Overview and List a Book use the same conservative keyword matcher as Discovery. Case and repeated whitespace are ignored; punctuation between title words becomes a matching boundary. Partial titles and bounded word typos are supported. Generic English cardinal numbers are folded for matching, so `1000 splendid suns` matches `A Thousand Splendid Suns` without a title-specific alias. Exact ISBN/title/author matches retain priority. Distinguishing symbols in `C++`, `C#`, percentages and literal underscores remain meaningful; original Unicode metadata, queries used by AI, conversation text and stored embeddings are not rewritten. No catalogue records are generated to fill gaps.

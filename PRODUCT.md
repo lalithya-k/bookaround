@@ -193,6 +193,15 @@ A reader can resume a private conversation for each bookshelf book, discuss idea
 - Authentication and ownership checks for private data and mutations.
 - Seed realistic demo data and provide a reproducible end-to-end demo without misrepresenting sample data as real.
 
+### Final usability refinement (approved 2026-12-29)
+
+- Shelf status and save are one connected control: Add to Shelf for new records and Save Changes for existing status changes, with unsaved/success/error feedback. Progress editing uses Save Progress. Known catalogue totals default to pages with derived percentage; unknown totals default to percentage and retain legacy page counts. The database keeps one progress basis, never both. Omitted fields preserve existing progress/dates; explicit edits replace the selected basis. Marking a new Read transition completes progress, while existing legacy records are not silently rewritten. Edition differences are explained; percentage is available when the shared catalogue total is unsuitable. Want to Read clears reading progress/dates only after an explicit save, with a warning.
+- Everyone excludes the current reader's own activity before pagination. Their shared public activities remain on their profile. Existing public/private shelf, review, follow and activity-sharing controls remain authoritative; private conversations/reflections/memories never enter social projections.
+- My copies has an actual owned-row count consistent with its existing list, including unavailable/unlisted owned copies. Mutations and navigation reload data; count failures do not fabricate a zero.
+- Preserve Home query/page extent, relevant filters/tabs, Discovery drafts and scroll within the signed-in SPA session, including back/forward. Only view preferences are remembered; server data reloads and AI requests are not replayed. Logout/account changes and hard reload clear this in-memory state. Scroll restoration is bounded and may clamp when data/content changes.
+- Authentication's shared story/brand/form-tab positions remain stable between modes. Registration requirements and specific accessible field errors mirror backend rules, including Unicode password length and optional location; no new password policy. Server authentication/security rules remain unchanged.
+- Keep the established navigation and visual language. Verify local usability and explicitly record unverified production controls rather than claiming deployment readiness from a build alone.
+
 ## 8. Sarvam AI integration
 Use Sarvam LLM meaningfully for discovery and knowledge retention, including recommendations, grounded reading assistance, diagrams and recall. Speech-to-text for discovery or recall is a stretch goal; text-to-speech is optional. Use official documentation, validate structured output and handle failures. Never let AI invent catalog availability, execute payments or bypass authorization. Do not claim access to full book text without a legitimate supplied source.
 
