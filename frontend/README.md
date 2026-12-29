@@ -17,6 +17,10 @@ Copy `.env.example` to `.env` to customize `VITE_API_URL` (default `http://127.0
 
 ## Production and checks
 
+Overview now includes Available near you and `#/home/available` (View All), real nearest/fee/free/radius controls, stable catalogue picks and an English-only inline microphone. List a Book uses selectable result cards instead of a separate dropdown. Discovery examples rotate in English/Indian languages. Profile's explicit current-location choice opts into once-per-open granted-permission refresh on this browser; manual locality selection remains fixed. See the root README for fallback and coverage limits.
+
+Run `python -m app.services.evaluate_catalogue --browser` from `backend` for isolated real API/PostgreSQL/browser coverage; set preview/debugger environment variables as below. Its geolocation/geocoding, transcription and one multilingual example response are deterministic boundaries, with no new AI calls.
+
 ```powershell
 npm run lint
 npm run build

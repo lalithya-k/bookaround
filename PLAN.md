@@ -220,6 +220,15 @@ Reader saves notes, generates both diagram types, answers a recall question and 
 - [x] Verify real Sarvam conversations/extraction, persistence/reopen, trivial turns, deduplication/isolation, existing speech, backend tests, frontend lint/build and targeted production browser regressions; record evidence in PROGRESS.md section 25 (144 backend tests).
 - [x] Update documentation, review the focused diff and commit locally without pushing. No schema migration, new dependency or new AI pipeline.
 
+### Pre-deployment catalogue and availability improvements (approved 2026-12-29)
+
+- [x] Share conservative catalogue/Discovery keyword matching, preserve ISBN/symbol/Unicode ranking, and audit the specified queries against real catalogue coverage.
+- [x] Add authenticated query-free available-copy browsing, nearest/fee/free/radius controls, owner/state exclusion, honest unknown distances and existing borrowing links.
+- [x] Integrate selectable listing results, inline English Overview voice, rotating multilingual Discovery examples and daily/session-stable catalogue picks without new AI calls.
+- [x] Add opt-in once-per-open location refresh with granted-permission checks and saved-location fallback; keep manual locations fixed and navigation free of tracking.
+- [x] Verify 155 backend tests, frontend lint/build, six existing browser suites, multi-reader API/PostgreSQL and full free P2P/social/location browser regressions. Record evidence/limits in PROGRESS.md section 26.
+- [x] Finish final responsive/voice browser run, update documentation and commit locally without pushing. No catalogue/embedding mutation, new dependency or migration.
+
 - [ ] Run full two-user journey across all pillars, including authentication, payments and AI failures.
 - [ ] Check responsive layout, navigation, loading/empty/error/success states, accessibility basics and consistent styling.
 - [ ] Evaluate AI with representative catalog queries, notes, diagrams and recall answers; record actual results and limitations.

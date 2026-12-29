@@ -57,3 +57,18 @@ class OwnedPhysicalCopyResponse(PhysicalCopyResponse):
 
 class NearbyPhysicalCopyResponse(PhysicalCopyResponse):
     distance_km: float
+
+
+class AvailableCatalogueCopy(PhysicalCopyResponse):
+    title: str
+    author: str | None
+    authors: list[str] = Field(default_factory=list)
+    cover_url: str | None = None
+    distance_km: float | None = None
+
+
+class AvailableCopyPage(BaseModel):
+    items: list[AvailableCatalogueCopy]
+    has_more: bool
+    next_offset: int | None
+    has_location: bool

@@ -5,6 +5,8 @@ import { submitOnEnter } from "./forms";
 import heroArt from "./assets/hero.png";
 import ReadingCompanion from "./ReadingCompanion";
 import ReadingMemories from "./ReadingMemories";
+import AvailableBooks from './CatalogueBrowse';
+import { automaticLocationKey, refreshAutomaticLocation, saveLocationMode } from './locationRefresh';
 import { BookReviews, CommunityHub, PublicReader, ReaderSettings, ShelfVisibility } from './CommunitySocial';
 import {
   Alert, BookCover, Button, EmptyState, Icon, ModalBackdrop, PageHeader, Spinner,
@@ -105,11 +107,11 @@ function LocationPicker({ value, onChange }) {
     return () => { clearTimeout(timer); controller.abort(); requestId.current = id + 1; };
   }, [query, value?.name]);
 
-  const choose = (location) => {
+  const choose = (location, automatic = false) => {
     setQuery(location.name);
     setResults([]);
     setStatus("Location selected. Coordinates are stored privately for distance calculations.");
-    onChange(location);
+    onChange({...location,automatic});
   };
 
   const locate = () => {
@@ -123,7 +125,7 @@ function LocationPicker({ value, onChange }) {
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       try {
         const location = await api(`/locations/reverse?latitude=${encodeURIComponent(coords.latitude)}&longitude=${encodeURIComponent(coords.longitude)}`);
-        choose(location);
+        choose(location,true);
       } catch (error) {
         setStatus(error.message);
       } finally {
@@ -143,6 +145,7 @@ function LocationPicker({ value, onChange }) {
     </label>
     {results.length > 0 && <div className="location-results" aria-label="Location suggestions">{results.map((location) => <button type="button" key={`${location.latitude}-${location.longitude}`} onClick={() => choose(location)}><Icon name="pin" size={16} /><span>{location.name}</span></button>)}</div>}
     <button type="button" className="text-button" onClick={locate} disabled={loading}><Icon name="pin" size={16} /> Use my current location</button>
+    <small>Choosing current location enables one automatic refresh on future app opens when permission is already granted. Choosing a search result keeps that location fixed.</small>
     {status && <small role="status">{status}</small>}
     <small className="location-attribution">Location data © OpenStreetMap contributors, powered by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a>.</small>
   </div>;
@@ -182,6 +185,7 @@ function AuthPage({ onAuthenticated }) {
       });
       localStorage.setItem(TOKEN_KEY, session.access_token);
       const user = await api("/auth/me", { token: session.access_token });
+      if(mode==='register')saveLocationMode(user.user_id,!!form.location?.automatic);
       onAuthenticated(session.access_token, user);
     } catch (caught) {
       setError(caught.message);
@@ -264,14 +268,10 @@ function AppShell({ path: currentPath, user, onLogout, children }) {
   );
 }
 
-const VOICE_LANGUAGES = [
-  ["en-IN", "English"], ["hi-IN", "हिन्दी"], ["te-IN", "తెలుగు"],
-];
 const MAX_RECORDING_MS = 30_000;
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 
 function VoiceSearch({ token, onTranscript }) {
-  const [language, setLanguage] = useState("en-IN");
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
@@ -308,7 +308,7 @@ function VoiceSearch({ token, onTranscript }) {
       const extension = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "m4a" : "webm";
       const form = new FormData();
       form.append("file", blob, `voice-search.${extension}`);
-      form.append("language_code", language);
+      form.append("language_code", "en-IN");
       uploadRequest.current = new AbortController();
       const result = await api("/voice/transcribe", { method: "POST", token, body: form, signal: uploadRequest.current.signal });
       if (attempt !== recordingAttempt.current) return;
@@ -383,26 +383,23 @@ function VoiceSearch({ token, onTranscript }) {
   }, []);
 
   return <div className="voice-search">
-    <select aria-label="Voice search language" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={recording || transcribing}>
-      {VOICE_LANGUAGES.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
-    </select>
     <button
       type="button"
       className={`mic-button ${recording ? "is-recording" : ""}`}
       onClick={recording ? stopRecording : startRecording}
       disabled={transcribing || permissionPending}
       aria-label={recording ? "Stop voice recording" : "Start voice search"}
-      title={recording ? "Stop recording" : "Search by voice"}
+      title={recording ? "Stop recording" : "Search by voice in English"}
     >
       {transcribing ? <span className="spinner spinner--small" /> : <Icon name="mic" size={18} />}
-      <span>{transcribing ? "Transcribing" : recording ? "Stop" : "Voice"}</span>
+      <span className="sr-only">{transcribing ? "Transcribing" : recording ? "Stop" : "English voice search"}</span>
     </button>
     {recording && <span className="recording-status" role="status">Listening… up to 30 seconds</span>}
     {message.text && <span className={`voice-message voice-message--${message.type}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</span>}
   </div>;
 }
 
-function HomePage({ token }) {
+function HomePage({ token, user }) {
   const [books, setBooks] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -413,6 +410,12 @@ function HomePage({ token }) {
   const [hasMore, setHasMore] = useState(false);
   const requestRef = useRef({ id: 0, controller: null, term: null });
   const pageSize = 24;
+  const [selectionSeed]=useState(()=>{
+    const key=`bookaround-catalogue-seed:${user?.user_id||'reader'}`;
+    let seed=sessionStorage.getItem(key);
+    if(!seed||!seed.startsWith(today())){seed=`${today()}-${crypto.randomUUID()}`;sessionStorage.setItem(key,seed);}
+    return seed;
+  });
 
   const loadBooks = useCallback(async (term = "", nextOffset = 0) => {
     if (requestRef.current.controller && requestRef.current.term === term) return;
@@ -423,6 +426,7 @@ function HomePage({ token }) {
     setLoading(true); setLoadingTerm(term); setError("");
     const query = new URLSearchParams({ limit: String(pageSize), offset: String(nextOffset) });
     if (term) query.set("search", term);
+    else query.set('selection_seed',selectionSeed);
     try {
       const page = await api(`/books?${query}`, { token, signal: controller.signal });
       if (id !== requestRef.current.id) return;
@@ -430,7 +434,7 @@ function HomePage({ token }) {
       setOffset(nextOffset); setActiveSearch(term); setHasMore(page.length === pageSize);
     } catch (caught) { if (id === requestRef.current.id && caught.name !== "AbortError") setError(caught.message); }
     finally { if (id === requestRef.current.id) { setLoading(false); requestRef.current.controller = null; } }
-  }, [token]);
+  }, [token,selectionSeed]);
 
   useEffect(() => { loadBooks(); return () => { requestRef.current.id++; requestRef.current.controller?.abort(); requestRef.current.controller = null; }; }, [loadBooks]);
 
@@ -439,11 +443,11 @@ function HomePage({ token }) {
       <div><span className="eyebrow eyebrow--light">Read locally · Share freely</span><h1>Your next great read<br />is closer than you think.</h1><p>Browse books shared by readers around you and borrow them directly.</p></div>
       <img src={heroArt} alt="Stacked bookaround books" />
     </section>
+    <AvailableBooks token={token} user={user}/>
     <section className="content-section">
       <div className="section-heading"><div><span className="eyebrow">The community shelf</span><h2>Explore all books</h2></div>
         <div className="catalog-search">
-          <form className="search-box" onSubmit={(event) => { event.preventDefault(); loadBooks(search.trim()); }}><Icon name="search" /><input aria-label="Search catalogue" maxLength="500" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><button disabled={loading && loadingTerm === search.trim()}>Search</button></form>
-          <VoiceSearch token={token} onTranscript={async (transcript) => { setSearch(transcript); await loadBooks(transcript); }} />
+          <form className="search-box" onSubmit={(event) => { event.preventDefault(); loadBooks(search.trim()); }}><Icon name="search" /><input aria-label="Search catalogue" maxLength="500" value={search} onKeyDown={event=>{if(event.key==='Enter'&&(event.repeat||event.nativeEvent.isComposing))event.preventDefault();}} onChange={(event) => setSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><VoiceSearch token={token} onTranscript={async (transcript) => { setSearch(transcript); await loadBooks(transcript); }} /><button disabled={loading && loadingTerm === search.trim()}>Search</button></form>
         </div>
       </div>
       <div className="catalog-status"><Alert>{error}</Alert>
@@ -527,19 +531,27 @@ function LendPage({ token }) {
   const [catalogSearch, setCatalogSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const catalogRequest = useRef(null);
+  const catalogTimer = useRef(null);
+  const catalogTerm = useRef(null);
   const searchCatalog = useCallback(async (term = "") => {
+    clearTimeout(catalogTimer.current);
+    if(catalogRequest.current&&!catalogRequest.current.signal.aborted&&catalogTerm.current===term)return;
     catalogRequest.current?.abort();
     const controller = new AbortController(); catalogRequest.current = controller;
+    catalogTerm.current=term;
     setSearching(true); setMessage({ type: "", text: "" });
     try { const page = await api(`/books?limit=50${term ? `&search=${encodeURIComponent(term)}` : ""}`, { signal: controller.signal });
-      if (!controller.signal.aborted) { setBooks(page); setForm(current => ({ ...current, bookId: "" })); }
+      if (!controller.signal.aborted) setBooks(page);
     } catch (error) { if (!controller.signal.aborted) setMessage({ type: "error", text: error.message }); }
-    finally { if (!controller.signal.aborted) setSearching(false); }
+    finally { if (!controller.signal.aborted) {setSearching(false);if(catalogRequest.current===controller)catalogRequest.current=null;} }
   }, []);
-  useEffect(() => { searchCatalog(); return () => catalogRequest.current?.abort(); }, [searchCatalog]);
+  useEffect(() => { catalogTimer.current=setTimeout(()=>searchCatalog(catalogSearch.trim()),300); return () => {clearTimeout(catalogTimer.current);catalogRequest.current?.abort();}; }, [searchCatalog,catalogSearch]);
+  const [selectedBook,setSelectedBook]=useState(null);
   const change = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
   const submit = async (event) => {
-    event.preventDefault(); if (busy) return; setBusy(true); setMessage({ type: "", text: "" });
+    event.preventDefault(); if (busy) return;
+    if(mode==='existing'&&!form.bookId){setMessage({type:'error',text:'Choose a catalogue result before listing this copy.'});return;}
+    setBusy(true); setMessage({ type: "", text: "" });
     try {
       let bookId = Number(form.bookId);
       if (mode === "new") {
@@ -549,6 +561,7 @@ function LendPage({ token }) {
       await api("/copies", { method: "POST", token, body: { book_id: bookId, fee: Number(form.fee), condition: form.condition, lending_days: Number(form.lendingDays), pickup_locality: form.pickupLocality.trim(), pickup_details: form.pickupDetails.trim() } });
       setMessage({ type: "success", text: "Your copy is now listed on bookaround." });
       setForm((current) => ({ ...current, bookId: "", isbn: "", title: "", author: "" }));
+      setSelectedBook(null);
     } catch (caught) { setMessage({ type: "error", text: caught.message }); }
     finally { setBusy(false); }
   };
@@ -557,10 +570,12 @@ function LendPage({ token }) {
     <Alert type={message.type}>{message.text}</Alert>
     <form className="surface-form" onSubmit={submit}>
       <div className="segmented"><button type="button" className={mode === "existing" ? "is-active" : ""} onClick={() => setMode("existing")}>Choose from catalogue</button><button type="button" className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>Book not found</button></div>
-      {mode === "existing" ? <><label>Search catalogue<div className="inline-search"><input onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); if (!searching && !event.repeat) searchCatalog(catalogSearch.trim()); } }} value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Title, author, subject or ISBN" /><Button type="button" variant="ghost" disabled={searching} onClick={() => searchCatalog(catalogSearch.trim())}>{searching ? "Searching…" : "Search"}</Button></div></label><small>Search matches up to 50 books. Refine your query if needed.</small>{!searching && books.length === 0 && <Alert type="info">No matching catalogue books. Try another search before adding a book.</Alert>}<label>Book<select required disabled={searching} value={form.bookId} onChange={change("bookId")}><option value="">Select a matching book</option>{books.map((book) => <option value={book.book_id} key={book.book_id}>{book.title}{book.author ? ` — ${book.author}` : ""}</option>)}</select></label></> : <><Alert type="info">Only add a book after searching the catalogue. ISBN is validated and used to prevent duplicates.</Alert><div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div></>}
+      {mode === "existing" ? <><label>Search catalogue<div className="inline-search"><input aria-label="Find a book to list" maxLength="500" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (!event.nativeEvent.isComposing && !event.repeat) searchCatalog(catalogSearch.trim()); } }} value={catalogSearch} onChange={(event) => {catalogRequest.current?.abort();setCatalogSearch(event.target.value);setForm(current=>({...current,bookId:''}));setSelectedBook(null);setBooks([]);setSearching(true);}} placeholder="Title, author, subject or ISBN" /><Button type="button" variant="ghost" disabled={busy} onClick={() => searchCatalog(catalogSearch.trim())}>{searching ? "Searching…" : "Search"}</Button></div></label><small>Type to search, then choose a result. Showing up to 50 matches.</small>
+      {selectedBook&&<div className="catalogue-selection" role="status"><strong>Selected book: {selectedBook.title}</strong><span>{selectedBook.authors?.join(', ')||selectedBook.author||'Author not listed'}</span><Button type="button" variant="ghost" onClick={()=>{setSelectedBook(null);setForm(current=>({...current,bookId:''}));}}>Clear selection</Button></div>}
+      {searching?<Spinner label="Searching catalogue…"/>:books.length===0?<Alert type="info">No matching catalogue books. Try another search before adding a book.</Alert>:<ul className="catalogue-results" aria-label="Matching catalogue books">{books.map(book=><li key={book.book_id}><button type="button" aria-pressed={String(book.book_id)===form.bookId} onClick={()=>{setSelectedBook(book);setForm(current=>({...current,bookId:String(book.book_id)}));}}><BookCover title={book.title} coverUrl={book.cover_url} compact/><span><strong>{book.title}</strong><small>{book.authors?.join(', ')||book.author||'Author not listed'}</small>{String(book.book_id)===form.bookId&&<small>✓ Selected</small>}</span></button></li>)}</ul>}</> : <><Alert type="info">Only add a book after searching the catalogue. ISBN is validated and used to prevent duplicates.</Alert><div className="form-grid"><label className="span-2">Title<input required value={form.title} onChange={change("title")} placeholder="The book title" /></label><label>Author<input value={form.author} onChange={change("author")} placeholder="Author name" /></label><label>ISBN <span>(optional)</span><input value={form.isbn} onChange={change("isbn")} placeholder="978…" /></label></div></>}
       <hr /><div className="form-grid"><label>Condition<select value={form.condition} onChange={change("condition")}><option value="LIKE_NEW">Like new</option><option value="VERY_GOOD">Very good</option><option value="GOOD">Good</option><option value="FAIR">Fair</option><option value="POOR">Poor</option></select></label><label>Rental fee (₹)<input required min="0" step="0.01" type="number" value={form.fee} onChange={change("fee")} /></label><label>Maximum lending days<input required min="1" type="number" value={form.lendingDays} onChange={change("lendingDays")} /></label><label>Public pickup area<input required minLength="2" maxLength="120" value={form.pickupLocality} onChange={change("pickupLocality")} placeholder="Central Library, Indiranagar" /></label><label className="span-2">Exact meeting details <span>(private until acceptance)</span><textarea required minLength="5" maxLength="500" value={form.pickupDetails} onChange={change("pickupDetails")} placeholder="Meet beside the staffed information desk on the ground floor." /></label></div>
       <div className="form-note"><strong>Free loans are ready immediately after acceptance.</strong><span>Paid loans use secure Razorpay test-mode Checkout after the owner accepts.</span></div>
-      <Button disabled={busy || searching}>{busy ? "Listing…" : "List this copy"}</Button>
+      <Button disabled={busy || (mode==='existing'&&(searching||!form.bookId))}>{busy ? "Listing…" : "List this copy"}</Button>
     </form>
   </section>;
 }
@@ -806,6 +821,15 @@ const DISCOVERY_STARTERS = [
   "Practical books about building better habits",
   "भारतीय इतिहास पर अच्छी किताबें सुझाइए",
   "What can I borrow nearby for under ₹100?",
+  'నాకు స్ఫూర్తినిచ్చే పుస్తకాలు సూచించండి',
+  'புதிய தொடக்கங்களைப் பற்றிய நாவல்கள் பரிந்துரைக்கவும்',
+  'ইতিহাস সম্পর্কে ভালো বই সুপারিশ করুন',
+  'चांगल्या सवयी लावण्यासाठी पुस्तके सुचवा',
+  'ವಿಜ್ಞಾನದ ಬಗ್ಗೆ ಆಸಕ್ತಿದಾಯಕ ಪುಸ್ತಕಗಳನ್ನು ಸೂಚಿಸಿ',
+  'મને પ્રેરણા આપતાં પુસ્તકો સૂચવો',
+  'ചരിത്രത്തെക്കുറിച്ചുള്ള നല്ല പുസ്തകങ്ങൾ നിർദേശിക്കൂ',
+  'ਮੈਨੂੰ ਪ੍ਰੇਰਨਾ ਦੇਣ ਵਾਲੀਆਂ ਕਿਤਾਬਾਂ ਸੁਝਾਓ',
+  'ଇତିହାସ ବିଷୟରେ ଭଲ ପୁସ୍ତକ ପରାମର୍ଶ ଦିଅନ୍ତୁ',
 ];
 
 function intentConstraints(intent) {
@@ -845,6 +869,9 @@ function DiscoveryRecommendation({ recommendation, token }) {
 }
 
 function DiscoverPage({ token, userId }) {
+  const [exampleOffset,setExampleOffset]=useState(()=>{const key=`bookaround-discovery-examples:${userId}`;const value=Number(sessionStorage.getItem(key)||0);sessionStorage.setItem(key,String(value+1));return value;});
+  const indianExamples=DISCOVERY_STARTERS.filter((_,index)=>index===2||index>=4);
+  const examples=[DISCOVERY_STARTERS[exampleOffset%2],...Array.from({length:3},(_,i)=>indianExamples[(exampleOffset*3+i)%indianExamples.length])];
   const [input, setInput] = useState("");
   const [conversation, setConversation] = useState([]);
   const [previousIntent, setPreviousIntent] = useState(null);
@@ -893,13 +920,13 @@ function DiscoverPage({ token, userId }) {
   return <section className="content-section discovery-page">
     <PageHeader eyebrow="AI-powered book discovery" title="What should you read next?" description="Describe a mood, topic, goal or book you already love. Every recommendation links to a real bookaround catalogue record." action={<Button variant="ghost" onClick={reset}>New conversation</Button>} />
     <div className="discovery-hero">
-      <div className="discovery-hero__copy"><span><Icon name="search" size={22} /></span><div><strong>Ask naturally, in your language</strong><p>Try a title, ISBN, theme, genre, or refine the results with availability, distance and fee.</p></div></div>
+      <div className="discovery-hero__copy"><span><Icon name="search" size={22} /></span><div><strong>Ask naturally, in your language</strong><p>Discover in English, Hindi, Telugu, Tamil, Bengali, Marathi, Kannada, Gujarati, Malayalam, Punjabi or Odia. Try a title, ISBN, theme or reading goal.</p></div></div>
       <form className="discovery-composer" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <label htmlFor="discovery-query">Your reading request</label>
         <textarea id="discovery-query" dir="auto" rows="3" maxLength="500" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={submitOnEnter} aria-describedby="discovery-help" placeholder={conversation.length ? "Refine these results…" : "I want a hopeful novel about starting over…"} disabled={busy} />
         <div><small id="discovery-help">{input.length}/500 · Enter to search · Shift+Enter for a new line</small><Button disabled={busy || !input.trim()}>{busy ? "Finding books…" : conversation.length ? "Refine recommendations" : "Discover books"}</Button></div>
       </form>
-      {conversation.length === 0 && <div className="starter-queries"><span>Start with an idea</span><div>{DISCOVERY_STARTERS.map((starter) => <button type="button" key={starter} dir="auto" onClick={() => submit(starter)} disabled={busy}>{starter}</button>)}</div></div>}
+      {conversation.length === 0 && <div className="starter-queries"><span>Try an example in your language</span><Button type="button" variant="ghost" disabled={busy} onClick={()=>setExampleOffset(value=>value+1)}>More examples</Button><div>{examples.map((starter) => <button type="button" key={starter} dir="auto" onClick={() => submit(starter)} disabled={busy}>{starter}</button>)}</div></div>}
     </div>
 
     {conversation.length > 0 && <div className="conversation-strip" aria-label="Conversation"><span>Conversation</span>{conversation.map((message, index) => <p dir="auto" className={`conversation-strip__${message.role}`} key={`${message.role}-${index}`}>{message.content}</p>)}</div>}
@@ -917,16 +944,18 @@ function DiscoverPage({ token, userId }) {
 
 function ProfilePage({ user, token, onUserUpdated, onLogout }) {
   const [editing, setEditing] = useState(false);
-  const [location, setLocation] = useState(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude } : null);
+  const [location, setLocation] = useState(user.location_name ? { name: user.location_name, latitude: user.latitude, longitude: user.longitude,automatic:localStorage.getItem(automaticLocationKey(user.user_id))==='true' } : null);
   const [message, setMessage] = useState({});
   const [busy, setBusy] = useState(false);
   const save = async () => {
     if (!location) { setMessage({ type: "error", text: "Select a location from the suggestions first." }); return; }
     setBusy(true);
     try {
-      const updated = await api("/users/me/location", { method: "PUT", token, body: location });
+      const automatic=location.automatic??(localStorage.getItem(automaticLocationKey(user.user_id))==='true');
+      saveLocationMode(user.user_id,automatic);
+      const updated = await api("/users/me/location", { method: "PUT", token, body: {name:location.name,latitude:location.latitude,longitude:location.longitude} });
       onUserUpdated(updated); setEditing(false);
-      setMessage({ type: "success", text: "Your location was updated." });
+      setMessage({ type: "success", text: `Your location was updated. ${automatic?'Automatic refresh is enabled on this browser.':'This manually selected location stays fixed.'}` });
     } catch (error) { setMessage({ type: "error", text: error.message }); }
     finally { setBusy(false); }
   };
@@ -938,6 +967,13 @@ export default function BookaroundApp() {
   const [session, setSession] = useState({ token: localStorage.getItem(TOKEN_KEY), user: null, loading: true });
   const [restoreError, setRestoreError] = useState("");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
+  useEffect(()=>{
+    if(!session.user?.user_id||!session.token)return;
+    const controller=new AbortController();
+    const stop=()=>controller.abort();window.addEventListener('bookaround-location-mode-changed',stop);
+    refreshAutomaticLocation(session.token,session.user.user_id,controller.signal,user=>setSession(current=>({...current,user})));
+    return()=>{controller.abort();window.removeEventListener('bookaround-location-mode-changed',stop);};
+  },[session.user?.user_id,session.token]);
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) { setSession({ token: null, user: null, loading: false }); return; }
@@ -965,6 +1001,7 @@ export default function BookaroundApp() {
   const authenticate = (token, user) => { setSession({ token, user, loading: false }); go("/home"); };
   const logout = () => { localStorage.removeItem(TOKEN_KEY); setRestoreError(""); setSession({ token: null, user: null, loading: false }); };
   const content = useMemo(() => {
+    if(path==='/home/available')return <AvailableBooks token={session.token} user={session.user} full/>;
     if (path.startsWith("/books/")) return <BookDetailsPage key={`${session.user?.user_id}-${path.split('/')[2]}`} token={session.token} bookId={path.split("/")[2]} />;
     if (path === "/lend") return <LendPage token={session.token} />;
     if (path.split("?")[0] === "/borrow-lend") return <BorrowLendPage token={session.token} />;
@@ -975,7 +1012,7 @@ export default function BookaroundApp() {
     if (path.split("?")[0] === "/bookshelf") return <BookshelfPage token={session.token} />;
     if (["/community", "/community/readers"].includes(path.split("?")[0])) return <CommunityHub token={session.token} user={session.user} path={path.split("?")[0]} />;
     if (path === "/profile") return <ProfilePage user={session.user} token={session.token} onUserUpdated={(user) => setSession((current) => ({ ...current, user }))} onLogout={logout} />;
-    return <HomePage token={session.token} />;
+    return <HomePage token={session.token} user={session.user} />;
   }, [path, session.token, session.user]);
   if (session.loading) return <div className="boot-screen"><span className="brand__mark">b</span><Spinner label="Opening bookaround…" /></div>;
   if (restoreError) return <main className="boot-screen"><Alert>{restoreError}</Alert><Button onClick={() => setRestoreAttempt(value => value + 1)}>Retry connection</Button><Button variant="ghost" onClick={logout}>Sign out</Button></main>;

@@ -207,7 +207,7 @@ async function verifyVoiceSearch(devtools) {
     return true;
   })()`);
   if (!installed) throw new Error("Voice-search control not found");
-  await clickText(devtools, "Voice");
+  await clickText(devtools, "English voice search");
   await waitFor(devtools, `!!document.querySelector('button[aria-label="Stop voice recording"]')`, "voice recording start");
   await clickText(devtools, "Stop");
   await waitFor(devtools, `document.querySelector('.search-box input')?.value === ${quoted(title.toUpperCase() + '.')}`, "original punctuated voice transcript in search field");

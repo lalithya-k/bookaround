@@ -11,6 +11,7 @@ Desktop and mobile use **Home, Discover, My Bookshelf, Community, Borrow & Lend,
 | Destination | Hash route | Contents |
 | --- | --- | --- |
 | Home | `#/home` | Catalogue and book details (`#/books/{book_id}`) |
+| Available near you | `#/home/available` | Query-free available copies, nearest/fee sorting, free-only and distance filters; open via Overview View All |
 | Discover | `#/discover` | Existing conversational discovery and catalogue entry points |
 | My Bookshelf | `#/bookshelf` | Want to Read, Currently Reading, Read, progress and reading statistics |
 | AI Reading Companion | `#/bookshelf/books/{book_id}` | Private book conversation, existing voice recording and response playback; open from a shelf card |
@@ -25,6 +26,35 @@ Desktop and mobile use **Home, Discover, My Bookshelf, Community, Borrow & Lend,
 Old `#/library`, `#/community/books/{book_id}`, `#/memories` (including its book filter), and `#/readers/{username}` links replace their history entry with the canonical route. `#/community` now intentionally opens the social feed; personal reading lives in My Bookshelf. Refresh and browser back/forward preserve the current destination. Shelf visibility remains opt-in; private progress, reflections, conversations and memories remain private. Public reviews stay on canonical book details and link from the social feed.
 
 For a manual rehearsal, add a catalogue/discovery book to My Bookshelf, update its reading status/progress, open its companion and voice controls, then follow its filtered memories link and return to the shelf. In Community, browse/follow another reader and open public books/reviews. In Borrow & Lend, inspect all six tabs and complete the existing two-reader handover/return journey. Repeat navigation on a narrow screen and open old bookmarked links. See the verification commands below; run browser suites sequentially because older scripts share default browser storage.
+
+## Catalogue search, available copies and location refresh
+
+Overview and List a Book use the same conservative keyword matcher as Discovery. Case and repeated whitespace are ignored; punctuation between title words becomes a matching boundary. Partial titles and bounded word typos are supported. Generic English cardinal numbers are folded for matching, so `1000 splendid suns` matches `A Thousand Splendid Suns` without a title-specific alias. Exact ISBN/title/author matches retain priority. Distinguishing symbols in `C++`, `C#`, percentages and literal underscores remain meaningful; original Unicode metadata, queries used by AI, conversation text and stored embeddings are not rewritten. No catalogue records are generated to fill gaps.
+
+The read-only audit of 2,572 records found identical results for `Homo sapiens`, `Homo sapiens.` and `Homo:sapiens`: the literal `Simon vs. the Homo Sapiens Agenda` plus two `Sapiens` records. Literal title relevance ranks the Simon title ahead of the shorter partial-title matches; no inferred intent is claimed. `1000 splendid suns` ranks Khaled Hosseini's book first. `alchemis` finds Ben Jonson's `The Alchemist, 1612` and related subject matches; the Paulo Coelho record is stored as `O Alquimista`. Missing English aliases are a metadata/coverage issue, not permission to fabricate a title or reimport records. Exact-scan search currently suits the ~2.6k catalogue; measured audit requests were about 0.60–1.32 seconds locally, not a production latency guarantee.
+
+Overview's unsearched shelf is selected from records with an author plus subjects or description using a daily, account/browser-session seed. Picks and pagination stay stable on navigation/reload within that session; a new session/day can vary them. Search still considers the entire catalogue. This is catalogue rotation, not AI personalization. Overview's microphone is inline beside the search input, has no language dropdown and sends `en-IN`. Multilingual AI Discovery and reading voice are unchanged. Discovery offers English and Indian-language clickable examples, rotating between visits or through More examples without animation. Provider language coverage is described in the [official Sarvam 105B documentation](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b); example quality is not a universal language-quality guarantee.
+
+List a Book searches as you type or press Enter/Search and displays selectable title/author/cover results. Selection is explicit and visible; typing a new query clears it. Enter in that search never submits a listing. Manual Book not found, fees, lending periods and pickup validation remain intact.
+
+**Available near you → View All** browses actual available physical copies without a query. `GET /books/available?sort=nearest|fee&free_only=true&max_fee=50&max_distance_km=10&limit=20&offset=0` requires authentication and returns `items`, `has_more`, `next_offset`, `has_location`. Optional filters are independent; omit ones you do not need. Responses exclude own copies and RESERVED/BORROWED/UNLISTED states and never expose owner coordinates or exact meeting instructions. Cards show real identity, cover, public pickup area, fee and distance, and open the existing borrowing page. Book-specific borrowable copies also exclude the current reader's own copies. Availability can change after browsing; existing server-side request/acceptance checks remain authoritative.
+
+When reader/owner coordinates are missing, browse distances are null, never zero or guessed. Nearest sorting falls back to fee if the reader has no location; unknown-distance copies sort after known distances otherwise. Radius filters exclude unknown distances. Profile links explain setup; the existing book-specific borrowing view still requires a saved reader location and owner coordinates. Existing catalogue/AI copy counts remain inventory totals, while this authenticated browse list is specifically borrowable-by-this-reader.
+
+Location refresh is opt-in for each account in this browser. In Profile (or registration), **Use my current location**, then save, enables one refresh at the next app open when browser permission is already granted. Selecting an autocomplete locality and saving disables that opt-in and keeps the location fixed. Existing accounts default to fixed/manual. The app checks permission without prompting, uses one bounded position lookup, reuses existing reverse geocoding/update APIs and never continuously tracks or refreshes on navigation. Denied/prompt/unsupported permission APIs, timeouts or provider/network failure leave the last saved location intact. This preference is not synchronized across devices; saved account coordinates remain the existing shared profile setting.
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q tests/test_catalogue_browse.py tests/test_catalogue.py tests/test_polish.py tests/test_discovery.py tests/test_conversation.py -W error
+# Read-only audit of actual catalogue records; no provider calls or embedding changes:
+.\.venv\Scripts\python.exe -m app.services.evaluate_catalogue
+# With production preview :4173 and media-enabled Chromium debugger :9224:
+$env:BOOKAROUND_APP_URL='http://127.0.0.1:4173'
+$env:BOOKAROUND_BROWSER_URL='http://127.0.0.1:9224'
+.\.venv\Scripts\python.exe -m app.services.evaluate_catalogue --browser
+```
+
+The browser evaluator creates/drops a separate migrated PostgreSQL database and uses real authenticated HTTP for search, listing, available copies and location persistence. Coordinates/permission/geocoding, Overview transcription and one multilingual example response are deterministic test boundaries; actual numeric/partial-title Discovery requests use the zero-AI keyword fast path. Reports are ignored `logs/catalogue-{search,browser}-evaluation.json`. Other languages and semantic discovery continue through the existing Sarvam integration; no expensive provider calls are added for recommendations or browsing. See PROGRESS.md section 26 for actual checks and limitations.
 
 ## Local setup
 

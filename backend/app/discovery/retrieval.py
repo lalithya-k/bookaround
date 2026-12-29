@@ -1,6 +1,5 @@
 import time
 from dataclasses import dataclass
-from difflib import SequenceMatcher
 from typing import Literal
 
 from app.database import get_connection
@@ -8,13 +7,11 @@ from app.discovery.embeddings import DIMENSIONS, MODEL_ID, MODEL_VERSION, Sarvam
 from app.discovery.pipeline import build_book_input, hash_input
 from app.schemas.book import compact_isbn
 from app.utils.distance import calculate_distance_km
-from app.utils.search import normalize_search
+from app.utils.search import normalize_search, rank_catalogue
 
 
 SearchMode = Literal["keyword", "semantic", "hybrid"]
 RRF_K = 60
-STOPWORDS = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it",
-             "of", "on", "or", "that", "the", "this", "to", "with", "में", "और", "की", "का", "के"}
 
 
 @dataclass
@@ -28,43 +25,8 @@ class DiscoveryFilters:
     max_distance_km: float | None = None
 
 
-def _normalize(value):
-    return normalize_search(value)
-
-
 def _keyword_score(query, row):
-    normalized_query = _normalize(query)
-    query_tokens = {token for token in normalized_query.split() if token not in STOPWORDS}
-    title = _normalize(row[1])
-    authors = [_normalize(value) for value in row[2] or []]
-    subjects = [_normalize(value) for value in row[4] or []]
-    isbn_query = compact_isbn(query)
-    exact_isbn = bool(isbn_query and isbn_query in (row[5], row[6]))
-    exact_title = normalized_query == title
-    exact_author = normalized_query in authors
-    ratio = SequenceMatcher(None, normalized_query, title).ratio() if normalized_query else 0
-    strong_title = not exact_title and bool(normalized_query) and (
-        normalized_query in title or (len(title) >= 4 and title in normalized_query) or ratio >= 0.84
-    )
-    title_tokens = {token for token in title.split() if token not in STOPWORDS}
-    title_overlap = len(query_tokens & title_tokens) / max(len(query_tokens), 1)
-    author_overlap = max(
-        (len(query_tokens & set(author.split())) / max(len(query_tokens), 1) for author in authors),
-        default=0,
-    )
-    subject_overlap = max(
-        (len(query_tokens & set(subject.split())) / max(len(query_tokens), 1) for subject in subjects),
-        default=0,
-    )
-    score = title_overlap * 6 + author_overlap * 4 + subject_overlap * 2
-    if normalized_query and any(normalized_query in value for value in authors): score += 3
-    if normalized_query and any(normalized_query in value for value in subjects): score += 1.5
-    if exact_isbn: score += 100
-    if exact_title: score += 50
-    if exact_author: score += 20
-    if strong_title: score += 10
-    matched = exact_isbn or exact_title or exact_author or strong_title or score > 0
-    return score if matched else None, (exact_isbn, exact_title, exact_author, strong_title)
+    return rank_catalogue(query, row[1], row[2], row[4], (row[5],row[6]))
 
 
 class HybridRetrievalService:

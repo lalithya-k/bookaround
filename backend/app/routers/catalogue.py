@@ -1,12 +1,13 @@
 from decimal import Decimal
+from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from psycopg.errors import UniqueViolation
 from app.database import get_connection
 from app.schemas.book import BookCreate, BookResponse, compact_isbn
-from app.schemas.copy import NearbyPhysicalCopyResponse
+from app.schemas.copy import NearbyPhysicalCopyResponse, AvailableCopyPage, AvailableCatalogueCopy
 from app.security import CurrentUser
 from app.utils.distance import calculate_distance_km
-from app.utils.search import escape_like, normalize_search
+from app.utils.search import match_priority, normalize_search, rank_catalogue
 
 router = APIRouter(prefix="/books", tags=["books"])
 BOOK_COLUMNS = """b.book_id,b.isbn,b.title,b.edition,b.author,b.page_length,b.publication_year,
@@ -44,21 +45,64 @@ def create_book(book: BookCreate,_current_user: CurrentUser):
         raise HTTPException(status_code=409,detail="A book with that identifier already exists")
 
 @router.get("",response_model=list[BookResponse])
-def get_books(response: Response,search: str|None=None,limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0)):
-    term=normalize_search(search); normalized=compact_isbn(term)
-    where=""; params=()
-    if term:
-        where="""WHERE (regexp_replace(lower(normalize(b.title)), '\\s+', ' ', 'g') LIKE '%%'||%s||'%%'
-            OR regexp_replace(lower(normalize(b.author)), '\\s+', ' ', 'g') LIKE '%%'||%s||'%%'
-            OR EXISTS(SELECT 1 FROM unnest(b.subjects) s WHERE regexp_replace(lower(normalize(s)), '\\s+', ' ', 'g') LIKE '%%'||%s||'%%')
-            OR b.isbn_10=%s OR b.isbn_13=%s)"""
-        literal=escape_like(term)
-        params=(literal,literal,literal,normalized,normalized)
+def get_books(response: Response,search: str|None=Query(None,max_length=500),limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0),selection_seed:str|None=Query(None,max_length=100)):
+    term=normalize_search(search)
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            cursor.execute(f"SELECT COUNT(*) FROM books b {where}",params); response.headers["X-Total-Count"]=str(cursor.fetchone()[0])
-            cursor.execute(f"SELECT {BOOK_COLUMNS} FROM books b LEFT JOIN physical_copy pc ON pc.book_id=b.book_id {where} GROUP BY b.book_id ORDER BY b.title,b.book_id LIMIT %s OFFSET %s",(*params,limit,offset)); rows=cursor.fetchall()
+            if term:
+                # Reuse the same bounded, Unicode-aware keyword matcher as Discovery.
+                # This exact scan is appropriate for the existing ~2.6k catalogue.
+                cursor.execute('SELECT book_id,title,authors,author,subjects,isbn_10,isbn_13,isbn FROM books')
+                matches=[]
+                for bid,title,authors,author,subjects,isbn10,isbn13,isbn in cursor.fetchall():
+                    score,flags=rank_catalogue(term,title,authors or ([author] if author else []),subjects,(isbn10,isbn13,isbn),require_all=True)
+                    if score is not None: matches.append((bid,match_priority(flags),score,title.lower()))
+                matches.sort(key=lambda r:(-r[1],-r[2],r[3],r[0]))
+                response.headers['X-Total-Count']=str(len(matches))
+                ids=[r[0] for r in matches[offset:offset+limit]]
+                if not ids: return []
+                cursor.execute(f'SELECT {BOOK_COLUMNS} FROM books b LEFT JOIN physical_copy pc ON pc.book_id=b.book_id WHERE b.book_id=ANY(%s) GROUP BY b.book_id',(ids,))
+                by_id={r[0]:r for r in cursor.fetchall()}
+                rows=[by_id[bid] for bid in ids]
+            else:
+                where="""WHERE COALESCE(NULLIF(trim(b.author),''),NULLIF(array_to_string(b.authors,' '),'')) IS NOT NULL
+                    AND (cardinality(b.subjects)>0 OR NULLIF(trim(b.description),'') IS NOT NULL)""" if selection_seed else ''
+                order='md5(%s || b.book_id::text),b.book_id' if selection_seed else 'b.title,b.book_id'
+                cursor.execute(f'SELECT COUNT(*) FROM books b {where}')
+                response.headers['X-Total-Count']=str(cursor.fetchone()[0])
+                cursor.execute(f'SELECT {BOOK_COLUMNS} FROM books b LEFT JOIN physical_copy pc ON pc.book_id=b.book_id {where} GROUP BY b.book_id ORDER BY {order} LIMIT %s OFFSET %s',
+                    ((selection_seed,limit,offset) if selection_seed else (limit,offset)))
+                rows=cursor.fetchall()
     return [book_response(row) for row in rows]
+
+
+@router.get('/available',response_model=AvailableCopyPage)
+def browse_available(current_user:CurrentUser,sort:Literal['nearest','fee']='nearest',free_only:bool=False,
+                     max_distance_km:float|None=Query(None,gt=0),max_fee:Decimal|None=Query(None,ge=0),
+                     limit:int=Query(20,ge=1,le=50),offset:int=Query(0,ge=0)):
+    with get_connection() as conn,conn.cursor() as cursor:
+        cursor.execute('SELECT latitude,longitude FROM users WHERE user_id=%s',(current_user.user_id,))
+        location=cursor.fetchone()
+        has_location=bool(location and None not in location)
+        cursor.execute('''SELECT pc.copy_id,pc.owner_user_id,pc.book_id,pc.fee,pc.condition,pc.available,
+            pc.lending_days,pc.status,pc.pickup_locality,u.latitude,u.longitude,b.title,b.author,b.authors,b.cover_url
+            FROM physical_copy pc JOIN users u ON u.user_id=pc.owner_user_id JOIN books b USING(book_id)
+            WHERE pc.status='AVAILABLE' AND pc.available=TRUE AND pc.owner_user_id<>%s
+            AND (%s=FALSE OR pc.fee=0) AND (%s::numeric IS NULL OR pc.fee<=%s)''',
+            (current_user.user_id,free_only,max_fee,max_fee))
+        rows=cursor.fetchall()
+    items=[]
+    for row in rows:
+        distance=calculate_distance_km(*location,row[9],row[10]) if has_location and row[9] is not None and row[10] is not None else None
+        if max_distance_km is not None and (distance is None or distance>max_distance_km): continue
+        item=AvailableCatalogueCopy(copy_id=row[0],owner_user_id=row[1],book_id=row[2],fee=row[3],condition=row[4],
+            available=row[5],lending_days=row[6],status=row[7],pickup_locality=row[8],distance_km=round(distance,2) if distance is not None else None,
+            title=row[11],author=row[12],authors=row[13] or [],cover_url=row[14])
+        items.append((item,distance))
+    items.sort(key=lambda pair: ((pair[1] is None,pair[1] if pair[1] is not None else 0,pair[0].fee,pair[0].copy_id)
+        if sort=='nearest' and has_location else (pair[0].fee,pair[1] is None,pair[1] or 0,pair[0].copy_id)))
+    return AvailableCopyPage(items=[pair[0] for pair in items[offset:offset+limit]],has_more=len(items)>offset+limit,
+        next_offset=offset+limit if len(items)>offset+limit else None,has_location=has_location)
 
 @router.get("/{book_id}/copies",response_model=list[NearbyPhysicalCopyResponse])
 def get_available_copies(book_id:int,current_user:CurrentUser,max_distance_km:float|None=Query(None,gt=0),max_fee:Decimal|None=Query(None,ge=0)):
@@ -68,7 +112,7 @@ def get_available_copies(book_id:int,current_user:CurrentUser,max_distance_km:fl
             if borrower is None: raise HTTPException(status_code=404,detail="Borrower not found")
             if borrower[0] is None or borrower[1] is None: raise HTTPException(status_code=400,detail="Borrower location is not available")
             cursor.execute("""SELECT pc.copy_id,pc.owner_user_id,pc.book_id,pc.fee,pc.condition,pc.available,pc.lending_days,pc.status,pc.pickup_locality,u.latitude,u.longitude
-                FROM physical_copy pc JOIN users u ON u.user_id=pc.owner_user_id WHERE pc.book_id=%s AND pc.status='AVAILABLE' AND u.latitude IS NOT NULL AND u.longitude IS NOT NULL""",(book_id,)); rows=cursor.fetchall()
+                FROM physical_copy pc JOIN users u ON u.user_id=pc.owner_user_id WHERE pc.book_id=%s AND pc.status='AVAILABLE' AND pc.available=TRUE AND pc.owner_user_id<>%s AND u.latitude IS NOT NULL AND u.longitude IS NOT NULL""",(book_id,current_user.user_id)); rows=cursor.fetchall()
     copies=[]
     for row in rows:
         distance=round(calculate_distance_km(borrower[0],borrower[1],row[9],row[10]),2)

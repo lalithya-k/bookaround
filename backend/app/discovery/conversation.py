@@ -85,7 +85,7 @@ class ConversationalDiscoveryService:
             metrics["retrieval_ms"] = fast["elapsed_ms"]
             intent = DiscoveryIntent(intent_type="exact_lookup", semantic_query=request.message)
             recommendations = [self._deterministic_recommendation(item) for item in fast["results"][:request.limit]]
-            return self._response("I found these exact catalogue matches." if recommendations else
+            return self._response("I found these catalogue matches." if recommendations else
                                   "That ISBN is not in the catalogue. Try the title or author instead.",
                                   intent, "keyword", recommendations, False, metrics, started,
                                   outcome="recommendations" if recommendations else "no_results")
@@ -211,7 +211,11 @@ class ConversationalDiscoveryService:
         result = self.retrieval.search(query, mode="keyword", limit=max(limit, 5), user_location=location)
         exact = [item for item in result["results"] if any((item["ranking"]["exact_isbn"],
             item["ranking"]["exact_title"], item["ranking"]["exact_author"]))]
-        if not exact and not looks_isbn: return None
+        if not exact and not looks_isbn:
+            # Short title-like partial/typo lookups share the catalogue matcher;
+            # broad natural-language discovery still goes through interpretation.
+            exact=[item for item in result['results'] if item['ranking']['strong_title']] if title_like else []
+            if not exact:return None
         result["results"] = exact
         return result
 

@@ -89,6 +89,14 @@ Evolving recommendations from reading history and voice-based discovery using Sa
 ### Acceptance criteria
 A new reader can select preferences, see a relevant feed, search by meaning, ask for a recommendation and open a real book detail page with nearby copies when available. Handle cold starts and empty results without inventing availability.
 
+### Pre-deployment catalogue and nearby browsing (approved 2026-12-29)
+
+- Catalogue entry points share Unicode-aware case/whitespace/punctuation matching, partial titles, conservative word typos and generic English cardinal-number equivalence. Exact ISBN/title/author signals retain priority; stored metadata and embeddings are unchanged. Missing catalogue titles/aliases remain coverage gaps, never generated records.
+- Overview uses a daily/session-stable rotation of real catalogue records with author and descriptive metadata, with no AI call. Its inline catalogue microphone requests English only. AI Discovery and the reading companion remain multilingual; Discovery shows clickable English/Indian-language examples that change between visits or with More examples, without animation.
+- List a Book uses a searchable selectable list with title/author/cover, visible selection and normal listing validation. Search Enter does not submit the listing.
+- Overview's Available near you section links to View All without a query. Authenticated results exclude the reader's own copies and all unavailable states; nearest/fee order, free-only and distance filters use real stored fees, locations and availability. Unknown distances stay unknown and fail radius filters. Results open the existing book/borrowing workflow.
+- Manually searched locations stay fixed. Explicit Use my current location opts that account/browser into one refresh on future app opens only when permission is already granted. Denial, unsupported APIs, timeout/geocoding/network failure retain the last saved location; navigation does not request location and there is no continuous tracking. The opt-in is scoped to this browser rather than synchronized across devices.
+
 ## 5. Community
 
 ### P0
