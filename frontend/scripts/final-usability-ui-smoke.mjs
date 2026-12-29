@@ -3,6 +3,7 @@ import {isolatedBrowserPage} from './browser-page.mjs';
 const f=JSON.parse(process.env.BOOKAROUND_CATALOGUE_FIXTURE||'null');
 if(!f)throw new Error('Run python -m app.services.evaluate_catalogue --usability-browser');
 const browser=process.env.BOOKAROUND_BROWSER_URL||'http://127.0.0.1:9224',app=process.env.BOOKAROUND_APP_URL||'http://127.0.0.1:4173';
+const builtApiOrigin=new URL(process.env.BOOKAROUND_BUILT_API_ORIGIN||'http://127.0.0.1:8000').origin;
 const q=JSON.stringify,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 class Devtools{
  constructor(url){this.socket=new WebSocket(url);this.id=0;this.pending=new Map();this.errors=[];this.ready=new Promise((resolve,reject)=>{this.socket.onopen=resolve;this.socket.onerror=reject;});this.socket.onmessage=({data})=>{const m=JSON.parse(data);if(!m.id){if(m.method==='Runtime.exceptionThrown')this.errors.push(m);return;}const p=this.pending.get(m.id);this.pending.delete(m.id);if(m.error)p.reject(new Error(m.error.message));else p.resolve(m.result);};}
@@ -15,7 +16,7 @@ async function type(d,selector,value){await d.eval(`(()=>{const e=document.query
 async function route(d,path){await d.eval(`location.hash=${q(path)}`);}
 async function request(d,path,method='GET',body,token=f.token){return d.eval(`fetch(${q(f.api_url+path)},{method:${q(method)},headers:{Authorization:${q('Bearer '+token)},'Content-Type':'application/json'},${body===undefined?'':`body:${q(JSON.stringify(body))}`} }).then(async r=>({status:r.status,body:r.status===204?null:await r.json()}))`);}
 const card=title=>`[...document.querySelectorAll('.shelf-card')].find(e=>e.querySelector('h3')?.textContent===${q(title)})`;
-const injected=`(()=>{if(sessionStorage.getItem('fixture-reader')==='1')localStorage.setItem('bookaround_access_token',${q(f.token)});window.confirm=()=>true;window.__requests=[];const native=fetch.bind(window);window.fetch=(input,options={})=>{const url=new URL(String(input),location.origin);window.__requests.push({path:url.pathname,query:url.search,method:options.method||'GET'});return native(url.port==='8000'?${q(f.api_url)}+url.pathname+url.search:input,options);};})()`;
+const injected=`(()=>{if(sessionStorage.getItem('fixture-reader')==='1')localStorage.setItem('bookaround_access_token',${q(f.token)});window.confirm=()=>true;window.__requests=[];const native=fetch.bind(window);window.fetch=(input,options={})=>{const url=new URL(String(input),location.origin);window.__requests.push({path:url.pathname,query:url.search,method:options.method||'GET'});return native(url.origin===${q(builtApiOrigin)}?${q(f.api_url)}+url.pathname+url.search:input,options);};})()`;
 async function main(){const page=await isolatedBrowserPage(browser),d=new Devtools(page.webSocketDebuggerUrl),checks=[];
  try{
   await d.send('Page.enable');await d.send('Runtime.enable');await d.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});

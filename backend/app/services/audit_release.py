@@ -12,7 +12,7 @@ from app.migrations import migration_files
 def main():
     root=Path(__file__).resolve().parents[3]
     tracked=subprocess.check_output(['git','ls-files','-z'],cwd=root).decode().split('\0')
-    secret_names=['JWT_SECRET_KEY','HANDOVER_PIN_SECRET','SARVAM_API_KEY','GEOAPIFY_API_KEY','RAZORPAY_KEY_SECRET','RAZORPAY_WEBHOOK_SECRET','DB_PASSWORD']
+    secret_names=['JWT_SECRET_KEY','HANDOVER_PIN_SECRET','SARVAM_API_KEY','GEOAPIFY_API_KEY','RAZORPAY_KEY_SECRET','RAZORPAY_WEBHOOK_SECRET','DB_PASSWORD','DATABASE_URL']
     values={name:os.getenv(name,'') for name in secret_names}
     values={name:value for name,value in values.items() if len(value)>=16 and not value.startswith('replace_')}
     tracked_env=[name for name in tracked if Path(name).name.startswith('.env') and not name.endswith('.example')]
@@ -41,7 +41,8 @@ def main():
         'deployment_verified':False,'blockers':['Public HTTPS hosting, production secrets/CORS/API URL and deployed smoke tests are not verified.',
             'Production database TLS/backups/restore/monitoring and shared edge rate limits are not verified.',
             'Paid production is blocked by the existing test-mode-only Razorpay adapter and unverified funded refund/settlement/deployed webhook delivery.'],
-        'notes':['No deployment or database write performed.','No new environment variables or migrations are required for the usability sprint.']}
+        'notes':['This audit performs no deployment or database writes.',
+            'Production requires APP_ENV=production, DATABASE_URL and explicit DB_SSLMODE; see DEPLOYMENT.md. No deployment migration was added.']}
     if loopback:report['blockers'].append('The current production-build artifact targets localhost; rebuild with the deployment VITE_API_URL before publishing.')
     if not https_origin:report['blockers'].append('No approved production HTTPS CORS origin was found in local configuration.')
     output=root/'logs'/'release-configuration-audit.json';output.parent.mkdir(exist_ok=True)

@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -7,10 +8,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routers import auth, users, bookshelf, catalogue, borrowing, companion, coordination, copies, dashboard, discovery, locations, memories, payments, voice
 
 from app.database import get_connection
+from app.deployment import validate_production
+from app.migrations import migration_files
 from app.routers import reading_voice
 from app.routers import social
 
-app = FastAPI(title="BookAround API")
+@asynccontextmanager
+async def lifespan(_app):
+    validate_production()
+    yield
+
+
+app = FastAPI(title="BookAround API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -73,3 +82,16 @@ def database_health_check():
         "status": "ok",
         "database": result[0]
     }
+
+
+@app.get("/ready")
+def readiness_check():
+    try:
+        with get_connection() as conn, conn.cursor() as cursor:
+            cursor.execute("SELECT version FROM schema_migrations")
+            applied = {row[0] for row in cursor.fetchall()}
+        if any(path.name not in applied for path in migration_files()):
+            return JSONResponse(status_code=503, content={"status": "unavailable"})
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
+    return {"status": "ok"}

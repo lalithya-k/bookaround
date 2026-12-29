@@ -40,3 +40,6 @@ logs/
 Thumbs.db
 Desktop.ini
 
+# Catalogue transfer bundles: regenerate locally, never publish raw exports.
+catalogue-transfer/
+

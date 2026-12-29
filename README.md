@@ -2,6 +2,8 @@
 
 BookAround is a FastAPI/PostgreSQL and React/Vite reading platform with peer-to-peer lending and a persistent book catalogue.
 
+Deployment preparation: see [DEPLOYMENT.md](DEPLOYMENT.md) for ordered Railway/PostgreSQL and Vercel setup, required variables, catalogue-only transfer, provider/webhook configuration, costs and release gates. No deployment or push is authorized by these instructions. Deployment checks/results are in PROGRESS.md section 28.
+
 Phase 6 stabilizes the implemented P2P, discovery, community, private companion, Reading Memories and voice journeys. See [PHASE6_AUDIT.md](PHASE6_AUDIT.md) for prioritized findings, fixes, measured verification, remaining limitations and the manual release rehearsal. Tested demo readiness does not imply unrestricted public-production readiness. Later phase sections below supersede earlier historical scope descriptions.
 
 ## Navigation and reading workspace
@@ -94,6 +96,8 @@ cd backend
 ```
 
 In another terminal, run `npm install` and `npm run dev` from `frontend`.
+
+Production builds now require an explicit API origin. Before any local `npm run build`/preview commands below, set `$env:VITE_API_URL='http://127.0.0.1:8000'` and `$env:BOOKAROUND_LOCAL_BUILD='1'` in that PowerShell session (or copy the frontend environment example). Hosted builds use the real HTTPS API origin and must leave `BOOKAROUND_LOCAL_BUILD` unset. Node 24.x is the deployment runtime.
 
 For a fresh Python environment, first run `py -3.13 -m venv .venv` and `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` from `backend`. PostgreSQL must be running, and the test/evaluation database role needs permission to create disposable databases. Copy `frontend/.env.example` to `frontend/.env` if the API address differs. Keep all provider/database/JWT secrets in backend environment configuration; frontend `VITE_*` settings are public build inputs.
 
